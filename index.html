@@ -1,0 +1,1972 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Forecast Graphics Pilot</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --plot-aspect: 1.6;
+        --viewer-chrome-height: 44px;
+        --sidebar-width: 252px;
+        --hydro-blue: #05a1c6;
+        --hydro-green: #48a739;
+        --hydro-ink: #3e3935;
+        --nav-deep: #003d5d;
+        --nav-mid: #064d73;
+        --nav-row: #0b5f89;
+        --nav-active: #128bb4;
+        --paper: #eef2f3;
+        --panel: #ffffff;
+        --line: #cfd9de;
+        --muted: #63707a;
+        --shadow: 0 14px 34px rgba(24, 33, 38, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: #20262a;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      button,
+      select,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      .masthead {
+        display: grid;
+        gap: 7px;
+        align-content: start;
+        padding: 9px 8px 10px;
+        border-bottom: 3px solid var(--hydro-green);
+        background: var(--nav-deep);
+        color: #fff;
+      }
+
+      .brand {
+        display: flex;
+        min-width: 0;
+        gap: 7px;
+        align-items: center;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 3px solid #fff;
+        border-radius: 7px;
+        background:
+          linear-gradient(135deg, var(--hydro-blue) 0 58%, var(--hydro-green) 58% 100%);
+        color: #fff;
+        font-size: 0.9rem;
+        font-weight: 900;
+        letter-spacing: 0;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 1.08rem;
+        line-height: 1.08;
+        letter-spacing: 0;
+      }
+
+      .top-tools {
+        display: grid;
+        gap: 5px;
+      }
+
+      .run-picker,
+      .status-pill {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 30px;
+        padding: 4px 7px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        font-weight: 800;
+      }
+
+      .run-picker {
+        font-size: 0.84rem;
+      }
+
+      .run-picker select {
+        min-width: 0;
+        width: 100%;
+        border: 0;
+        border-radius: 4px;
+        background: #fff;
+        color: #12242d;
+        padding: 4px 6px;
+        font-weight: 750;
+      }
+
+      .status-pill {
+        color: #e9f8fb;
+        font-size: 0.77rem;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .sidebar {
+        min-height: 100vh;
+        background: #c4cacd;
+        border-right: 1px solid #87939a;
+      }
+
+      .menu {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .category-title,
+      .menu-button {
+        width: 100%;
+        min-height: 35px;
+        border: 0;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.42);
+        border-radius: 0;
+        text-align: left;
+      }
+
+      .category-title {
+        display: flex;
+        align-items: center;
+        padding: 6px 10px;
+        background: var(--nav-deep);
+        color: #fff;
+        font-size: 0.91rem;
+        font-weight: 850;
+      }
+
+      .menu-button {
+        display: grid;
+        grid-template-columns: 23px minmax(0, 1fr);
+        gap: 5px;
+        align-items: center;
+        padding: 0 8px;
+        color: #e6f8fc;
+        background: var(--nav-mid);
+        font-size: 0.87rem;
+        font-weight: 800;
+      }
+
+      .menu-button:hover,
+      .menu-button:focus-visible {
+        background: var(--nav-row);
+        outline: none;
+      }
+
+      .menu-button .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .menu-button.area {
+        background: var(--nav-active);
+        color: #061920;
+      }
+
+      .menu-button.model {
+        min-height: 32px;
+        padding-left: 31px;
+        grid-template-columns: 1fr;
+        background: #d6ecfb;
+        color: #073653;
+      }
+
+      .menu-button.model.active {
+        background: #e7f4e4;
+        color: #173d18;
+        box-shadow: inset 6px 0 0 var(--hydro-green);
+      }
+
+      .menu-button.ptype.active {
+        background: #075b83;
+      }
+
+      .chevron {
+        display: inline-block;
+        width: 0;
+        height: 0;
+        margin-left: 7px;
+        border-top: 6px solid transparent;
+        border-bottom: 6px solid transparent;
+        border-left: 8px solid currentColor;
+      }
+
+      .expanded > .chevron {
+        transform: rotate(90deg);
+      }
+
+      .submenu {
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition:
+          max-height 180ms ease,
+          opacity 140ms ease,
+          visibility 0s linear 180ms;
+      }
+
+      .submenu.open {
+        max-height: 780px;
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transition:
+          max-height 180ms ease,
+          opacity 140ms ease;
+      }
+
+      .submenu[data-model-panel].open {
+        max-height: 160px;
+      }
+
+      .content {
+        min-width: 0;
+        height: 100vh;
+        overflow: hidden;
+        padding: 0;
+      }
+
+      body.player-only .workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      body.player-only .sidebar {
+        display: none;
+      }
+
+      body.player-only .content,
+      body.player-only .player {
+        height: 100vh;
+      }
+
+      body.player-only .player {
+        border: 0;
+        box-shadow: none;
+      }
+
+      .player {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100%;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        box-shadow: var(--shadow);
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(3, auto) minmax(160px, 1fr) auto;
+        gap: 5px;
+        align-items: center;
+        padding: 4px 8px 3px;
+        border-bottom: 1px solid var(--line);
+        background: #f6f9fa;
+      }
+
+      .player.static-view {
+        grid-template-rows: minmax(0, 1fr);
+      }
+
+      .player.static-view .controls {
+        display: none;
+      }
+
+      .player.static-view .stage img {
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        max-height: 100%;
+      }
+
+      .controls button,
+      .controls select {
+        min-height: 29px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: #18252b;
+        padding: 3px 8px;
+        font-size: 0.88rem;
+        font-weight: 850;
+        text-decoration: none;
+      }
+
+      .controls button:hover,
+      .controls button:focus-visible,
+      .controls select:hover,
+      .controls select:focus-visible {
+        border-color: var(--hydro-blue);
+        outline: none;
+      }
+
+      .controls .primary {
+        min-width: 64px;
+        border-color: var(--hydro-blue);
+        background: var(--hydro-blue);
+        color: #fff;
+      }
+
+      .range-wrap {
+        display: grid;
+        min-width: 0;
+        gap: 2px;
+      }
+
+      input[type="range"] {
+        width: 100%;
+        height: 12px;
+        accent-color: var(--hydro-green);
+      }
+
+      #loopProgress {
+        height: 3px;
+        width: calc(100% - 14px);
+        margin: -2px 7px 0;
+        appearance: none;
+        border: 0;
+        border-radius: 2px;
+        background: #e5e8e9;
+        color: #94a2a5;
+      }
+      #loopProgress::-webkit-progress-bar { background: #e5e8e9; }
+      #loopProgress::-webkit-progress-value { background: #94a2a5; }
+      #loopProgress::-moz-progress-bar { background: #94a2a5; }
+
+      .slider-ticks {
+        position: relative;
+        height: 17px;
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 0.64rem;
+        line-height: 1;
+        font-weight: 800;
+      }
+
+      .slider-ticks span {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+
+      .slider-ticks span:first-child {
+        transform: translateX(0);
+      }
+
+      .slider-ticks span:last-child {
+        transform: translateX(-65%);
+      }
+
+      .slider-ticks span.active {
+        color: var(--hydro-blue);
+      }
+
+      .stage {
+        position: relative;
+        min-height: 0;
+        height: auto;
+        overflow: hidden;
+        background: #e8edef;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .stage img {
+        flex: 0 1 auto;
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        max-height: 100%;
+        min-height: 0;
+        object-fit: contain;
+        background: #fff;
+      }
+
+      .stage .fire-activity-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        background: transparent;
+        pointer-events: none;
+      }
+
+      .stage .fire-activity-overlay[hidden] {
+        display: none;
+      }
+
+      .snow-stations {
+        position: absolute;
+        z-index: 4;
+        pointer-events: none;
+      }
+      .snow-station {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        width: clamp(13px, 2vw, 25px);
+        height: clamp(13px, 2vw, 25px);
+        border-radius: 50%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      .snow-station:is(:hover, :focus-visible, [aria-pressed="true"]) {
+        outline: 2px solid #fff;
+        box-shadow: inset 0 0 0 2px #142b3b;
+      }
+      .snow-tooltip {
+        position: absolute;
+        z-index: 5;
+        left: 50%;
+        bottom: 9%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 90%;
+        border: 1px solid #233744;
+        border-radius: 5px;
+        padding: .35rem .6rem;
+        background: rgba(255, 255, 255, .97);
+        color: #162a37;
+        box-shadow: 0 2px 9px #1a2b3850;
+        font-size: .8rem;
+        text-align: center;
+        pointer-events: none;
+      }
+      .snow-tooltip.above { top: 9%; bottom: auto; }
+      .snow-station-hint {
+        position: absolute;
+        right: 1%;
+        top: 3%;
+        padding: .06rem .3rem;
+        border-radius: 3px;
+        font-size: clamp(.53rem, 1.1vw, .7rem);
+        background: white;
+        color: #162a37;
+      }
+      .snow-stations[hidden], .snow-tooltip[hidden] { display: none; }
+
+      .hut-hotspot {
+        position: absolute;
+        z-index: 3;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .hut-hotspot:focus-visible {
+        outline: 2px solid var(--hydro-blue);
+        outline-offset: -2px;
+      }
+
+      .controls .hut-return {
+        grid-column: 1 / 4;
+      }
+
+      .controls button[hidden], .hut-hotspot[hidden] {
+        display: none;
+      }
+
+      @media (max-width: 900px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .sidebar {
+          min-height: 0;
+          border-right: 0;
+          border-bottom: 1px solid #87939a;
+        }
+
+        .content,
+        .player {
+          height: auto;
+          overflow: visible;
+        }
+
+        .stage {
+          height: min(75vh, calc(100vw / var(--plot-aspect)));
+        }
+      }
+
+      @media (max-width: 680px) {
+        .masthead {
+          padding: 12px;
+        }
+
+        h1 {
+          font-size: 1.1rem;
+          overflow-wrap: anywhere;
+        }
+
+        .brand-mark {
+          width: 34px;
+          height: 34px;
+        }
+
+        .top-tools,
+        .run-picker {
+          width: 100%;
+        }
+
+        .run-picker select {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .controls {
+          grid-template-columns: 1fr;
+        }
+
+        .controls .hut-return {
+          grid-column: auto;
+        }
+
+        .menu-button {
+          min-height: 42px;
+          padding-top: 6px;
+          padding-bottom: 6px;
+        }
+
+        .menu-button .label {
+          overflow: visible;
+          text-overflow: clip;
+          white-space: normal;
+          line-height: 1.18;
+          overflow-wrap: anywhere;
+        }
+
+      }
+    </style>
+  </head>
+  <body>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Plot menu">
+        <header class="masthead">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">BC</div>
+            <h1>Forecast Graphics Pilot</h1>
+          </div>
+          <div class="top-tools">
+            <label class="run-picker" for="runSelect">
+              Run
+              <select id="runSelect" aria-label="Model run"></select>
+            </label>
+            <div class="status-pill" id="runStatus">Loading runs</div>
+          </div>
+        </header>
+        <ul class="menu">
+          <li class="category">
+            <div class="category-title">4-Panel</div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="fourpanel">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Convective 4-Panel</span>
+            </button>
+            <div class="submenu" data-plot-panel="fourpanel">
+              <button class="menu-button area" type="button" data-area-toggle="fourpanel">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="fourpanel">
+                <button class="menu-button model" type="button" data-product-select="continental_fourpanel">HRDPS 2.5 km</button>
+                <button class="menu-button model" type="button" data-product-select="ecmwf_control_convective_fourpanel">ECMWF Control</button>
+              </div>
+            </div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="synoptic_fourpanel">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Synoptic 4-Panel</span>
+            </button>
+            <div class="submenu" data-plot-panel="synoptic_fourpanel">
+              <button class="menu-button area" type="button" data-area-toggle="synoptic_fourpanel">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="synoptic_fourpanel">
+                <button class="menu-button model" type="button" data-product-select="ecmwf_control_fourpanel">ECMWF Control</button>
+                <button class="menu-button model" type="button" data-product-select="gefs_control_fourpanel">GEFS Control</button>
+              </div>
+            </div>
+          </li>
+          <li class="category">
+            <div class="category-title">Surface</div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="rain_snow">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Rain &amp; Snow-depth Change</span>
+            </button>
+            <div class="submenu" data-plot-panel="rain_snow">
+              <button class="menu-button area" type="button" data-area-toggle="rain_snow_swbc">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">SW BC</span>
+              </button>
+              <div class="submenu" data-model-panel="rain_snow_swbc">
+                <button class="menu-button model" type="button" data-product-select="continental_rain_snow">HRDPS2.5</button>
+              </div>
+            </div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="temperature">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">2 m Temperature</span>
+            </button>
+            <div class="submenu" data-plot-panel="temperature">
+              <button class="menu-button area" type="button" data-area-toggle="temperature_bc">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="temperature_bc">
+                <button class="menu-button model" type="button" data-product-select="continental_temperature">HRDPS 2.5 km</button>
+              </div>
+            </div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="lightning">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Fire Weather</span>
+            </button>
+            <div class="submenu" data-plot-panel="lightning">
+              <button class="menu-button area" type="button" data-area-toggle="lightning_bc">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="lightning_bc">
+                <button class="menu-button model" type="button" data-product-select="continental_lightning_twopanel">HRDPS 2.5 km</button>
+              </div>
+            </div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="fwi2025_danger">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Experimental Hourly Fire Danger</span>
+            </button>
+            <div class="submenu" data-plot-panel="fwi2025_danger">
+              <button class="menu-button area" type="button" data-area-toggle="fwi2025_danger">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="fwi2025_danger">
+                <button class="menu-button model" type="button" data-product-select="continental_fwi2025_danger">HRDPS 2.5 km</button>
+              </div>
+            </div>
+          </li>
+          <li class="category">
+            <div class="category-title">Upper Levels</div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="ecmwf_ensemble_spread">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">50.0kPa Hgt Mn|SD</span>
+            </button>
+            <div class="submenu" data-plot-panel="ecmwf_ensemble_spread">
+              <button class="menu-button area" type="button" data-area-toggle="ecmwf_ensemble_spread">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">North America</span>
+              </button>
+              <div class="submenu" data-model-panel="ecmwf_ensemble_spread">
+                <button class="menu-button model" type="button" data-product-select="ecmwf_ensemble_spread_500">ECMWF ENS</button>
+              </div>
+            </div>
+          </li>
+          <li class="category">
+            <div class="category-title">Verification</div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="lightning_verif">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">LPI Verification</span>
+            </button>
+            <div class="submenu" data-plot-panel="lightning_verif">
+              <button class="menu-button area" type="button" data-area-toggle="lightning_verif">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="lightning_verif">
+                <button class="menu-button model" type="button" data-product-select="continental_lightning_verif">HRDPS 2.5 km</button>
+              </div>
+            </div>
+            <button class="menu-button ptype" type="button" data-plot-toggle="fire_danger_verif">
+              <span class="chevron" aria-hidden="true"></span>
+              <span class="label">Fire Danger Verification</span>
+            </button>
+            <div class="submenu" data-plot-panel="fire_danger_verif">
+              <button class="menu-button area" type="button" data-area-toggle="fire_danger_verif">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">BC</span>
+              </button>
+              <div class="submenu" data-model-panel="fire_danger_verif">
+                <button class="menu-button model" type="button" data-product-select="fire_danger_verif">HRDPS + BCWS</button>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </aside>
+
+      <main class="content">
+        <section class="player" aria-label="Controllable forecast animation">
+          <div class="controls">
+            <button id="prevButton" type="button" aria-label="Previous frame">Prev</button>
+            <button id="playButton" class="primary" type="button" aria-label="Play animation">Play</button>
+            <button id="nextButton" type="button" aria-label="Next frame">Next</button>
+            <div class="range-wrap">
+              <input id="frameSlider" type="range" min="0" max="16" value="0" step="1" aria-label="Forecast hour" />
+              <progress id="loopProgress" value="0" max="1" aria-label="Forecast loop images loaded"></progress>
+              <div class="slider-ticks" id="sliderTicks" aria-hidden="true"></div>
+            </div>
+            <select id="speedSelect" aria-label="Animation speed">
+              <option value="1200">Slow</option>
+              <option value="750" selected>Normal</option>
+              <option value="420">Fast</option>
+              <option value="240">Very fast</option>
+            </select>
+          </div>
+          <div class="stage">
+            <div id="snowStations" class="snow-stations" role="group" aria-label="Measured snow stations" hidden>
+              <span id="snowStationHint" class="snow-station-hint">Hover or tap station dots</span>
+              <div id="snowTooltip" class="snow-tooltip" role="status" hidden></div>
+            </div>
+            <button id="hutHotspot" class="hut-hotspot" type="button" aria-label="Show hut names" title="Hut names" hidden></button>
+            <img
+              id="animationImage"
+              crossorigin="anonymous"
+              alt="Forecast frame"
+            />
+            <img
+              id="fireActivityOverlay"
+              class="fire-activity-overlay"
+              crossorigin="anonymous"
+              alt=""
+              aria-hidden="true"
+              hidden
+            />
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const fallbackRuns = [
+        {
+          stamp: "20260630T06Z",
+          init: "2026-06-30T06:00:00Z",
+          label: "2026-06-30 06Z",
+          assetVersion: "fallback",
+          imageBase: "./images/20260630T06Z/continental/",
+          products: {
+            continental_fourpanel: {
+              key: "continental_fourpanel",
+              label: "Convective 4-Panel",
+              category: "4-Panel",
+              plotType: "Convective 4-Panel",
+              area: "BC",
+              model: "HRDPS 2.5 km",
+              modelKey: "continental",
+              hours: Array.from({ length: 17 }, (_, index) => index * 3),
+              imageBase: "./images/20260630T06Z/continental/fourpanel/",
+              filePrefix: "hrdps_continental_fourpanel_20260630T06Z",
+              assetVersion: "fallback",
+            },
+          },
+        },
+      ];
+
+      const utc = new Intl.DateTimeFormat("en-CA", {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+        timeZoneName: "short",
+        hour12: false,
+      });
+      const pacific = new Intl.DateTimeFormat("en-CA", {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "America/Vancouver",
+        timeZoneName: "short",
+        hour12: false,
+      });
+      const runOptionFormatter = new Intl.DateTimeFormat("en-CA", {
+        month: "short",
+        day: "2-digit",
+        hour: "2-digit",
+        timeZone: "UTC",
+        timeZoneName: "short",
+        hour12: false,
+      });
+      const initialParams = new URLSearchParams(window.location.search);
+      const requestedProductKey = initialParams.get("product");
+      const requestedRunStamp = initialParams.get("run");
+      const requestedLatestRun = !requestedRunStamp || requestedRunStamp === "latest";
+      if (initialParams.get("player") === "1") {
+        document.body.classList.add("player-only");
+      }
+
+      const plotGroups = {
+        rain_snow: ["continental_rain_snow"],
+        fourpanel: ["continental_fourpanel", "ecmwf_control_convective_fourpanel"],
+        synoptic_fourpanel: ["ecmwf_control_fourpanel", "gefs_control_fourpanel"],
+        ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
+        lightning: ["continental_lightning_twopanel"],
+        temperature: ["continental_temperature"],
+        fwi2025_danger: ["continental_fwi2025_danger"],
+        lightning_verif: ["continental_lightning_verif"],
+        fire_danger_verif: ["fire_danger_verif"],
+      };
+      const areaGroups = {
+        rain_snow_swbc: ["continental_rain_snow"],
+        fourpanel: ["continental_fourpanel", "ecmwf_control_convective_fourpanel"],
+        synoptic_fourpanel: ["ecmwf_control_fourpanel", "gefs_control_fourpanel"],
+        ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
+        lightning_bc: ["continental_lightning_twopanel"],
+        temperature_bc: ["continental_temperature"],
+        fwi2025_danger: ["continental_fwi2025_danger"],
+        lightning_verif: ["continental_lightning_verif"],
+        fire_danger_verif: ["fire_danger_verif"],
+      };
+      const areaPlotGroups = {
+        rain_snow_swbc: "rain_snow",
+        fourpanel: "fourpanel",
+        synoptic_fourpanel: "synoptic_fourpanel",
+        ecmwf_ensemble_spread: "ecmwf_ensemble_spread",
+        lightning_bc: "lightning",
+        temperature_bc: "temperature",
+        fwi2025_danger: "fwi2025_danger",
+        lightning_verif: "lightning_verif",
+        fire_danger_verif: "fire_danger_verif",
+      };
+      const productKeys = [...new Set(Object.values(areaGroups).flat())];
+      const runSelect = document.querySelector("#runSelect");
+      const runStatus = document.querySelector("#runStatus");
+      const animationImage = document.querySelector("#animationImage");
+      const fireActivityOverlay = document.querySelector("#fireActivityOverlay");
+      const sliderTicks = document.querySelector("#sliderTicks");
+      const frameSlider = document.querySelector("#frameSlider");
+      const playButton = document.querySelector("#playButton");
+      const prevButton = document.querySelector("#prevButton");
+      const nextButton = document.querySelector("#nextButton");
+      const speedSelect = document.querySelector("#speedSelect");
+      const snowStations = document.querySelector("#snowStations");
+      const snowTooltip = document.querySelector("#snowTooltip");
+      const snowStationHint = document.querySelector("#snowStationHint");
+      let snowFrameKey = "";
+      let pinnedSnowButton = null;
+
+      const hutHotspot = document.querySelector("#hutHotspot");
+      let hutView = false;
+
+      let runs = fallbackRuns;
+      let activeRunIndex = 0;
+      let activeRun = fallbackRuns[0];
+      let activeProductKey = "continental_fourpanel";
+      let expandedPlotKey = "fourpanel";
+      let expandedAreaKey = "fourpanel";
+      let frames = [];
+      let sliderTickLabels = [];
+      let currentIndex = 0;
+      let timer = null;
+      let manifestVersion = "fallback";
+      let followLatestRun = requestedLatestRun;
+      let fireActivityManifest = null;
+      let desiredFireOverlayUrl = "";
+      let desiredFireOverlayProductKey = "";
+      let currentBaseFrameUrl = "";
+      let currentCompositeKey = "";
+      let compositeBuildKey = "";
+      let compositeCacheGeneration = 0;
+      let compositeUnavailable = false;
+      const compositeFrameUrls = new Map();
+      const compositeCanvas = document.createElement("canvas");
+      const compositeContext = compositeCanvas.getContext("2d");
+      const COMPOSITE_FRAME_CACHE_LIMIT = 24;
+      const FULL_DECODE_FRAME_LIMIT = 24;
+      const PRELOAD_CONCURRENCY = 3;
+      const DECODED_FRAME_BUDGET = 128 * 1024 * 1024;
+      const DEFAULT_FRAME_BYTES = 1440 * 900 * 4;
+      const pendingFrameImages = new Map();
+      const decodedFrameImages = new Map();
+      const loopImages = new Map(); // Original URL -> local URL for the downloaded bytes.
+      const loadedFrameUrls = new Set();
+      const loopProgress = document.querySelector("#loopProgress");
+      let loopController = new AbortController();
+      const failedFrameUrls = new Set();
+      const failedFrameDecodes = new Set();
+      const frameDecodedBytes = new Map();
+      let decodeTargets = new Set();
+
+
+      function padHour(hour) {
+        return String(hour).padStart(3, "0");
+      }
+
+      function runLabel(run) {
+        const date = new Date(run.init);
+        return run.label || `${run.stamp} (${runOptionFormatter.format(date)})`;
+      }
+
+      function productFor(run, key) {
+        return run.products?.[key] || null;
+      }
+
+      function groupForProduct(productKey) {
+        for (const [groupKey, keys] of Object.entries(plotGroups)) {
+          if (keys.includes(productKey)) {
+            return groupKey;
+          }
+        }
+        return "fourpanel";
+      }
+
+      function areaForProduct(productKey) {
+        for (const [areaKey, keys] of Object.entries(areaGroups)) {
+          if (keys.includes(productKey)) {
+            return areaKey;
+          }
+        }
+        return groupForProduct(productKey);
+      }
+
+      function runIndexWithProduct(productKey) {
+        return runs.findIndex((run) => Boolean(productFor(run, productKey)));
+      }
+
+      function productAvailable(productKey) {
+        return Boolean(productFor(activeRun, productKey)) || runIndexWithProduct(productKey) >= 0;
+      }
+
+      function currentProduct() {
+        return (
+          productFor(activeRun, activeProductKey) ||
+          productFor(activeRun, "continental_lightning_twopanel") ||
+          productFor(activeRun, "continental_temperature") ||
+          productFor(activeRun, "continental_fwi2025_danger") ||
+          productFor(activeRun, "fire_danger_verif") ||
+          productFor(activeRun, "continental_lightning_verif") ||
+          productFor(activeRun, "continental_fourpanel") ||
+          productFor(activeRun, "ecmwf_control_convective_fourpanel") ||
+          productFor(activeRun, "ecmwf_control_fourpanel") ||
+          productFor(activeRun, "gefs_control_fourpanel") ||
+          productFor(activeRun, "ecmwf_ensemble_spread_500")
+        );
+      }
+
+      function assetUrl(product, filename) {
+        const base = product.imageBase || `./images/${activeRun.stamp}/`;
+        const assetVersion = product.assetVersion || activeRun.assetVersion || manifestVersion;
+        const url = new URL(`${base}${filename}`, window.location.href);
+        url.searchParams.set("v", assetVersion);
+        return url.href;
+      }
+
+      function hutViewUrl() {
+        if (activeProductKey !== "continental_rain_snow") {
+          return "";
+        }
+        const product = productFor(activeRun, "continental_rain_snow_huts");
+        return product?.hours?.includes(0)
+          ? assetUrl(product, `${product.filePrefix}_f000.png`) : "";
+      }
+
+      function hutHotspotBounds(width, height, imageWidth, imageHeight) {
+        const scale = Math.min(width / imageWidth, height / imageHeight);
+        return {
+          left: (width - imageWidth * scale) / 2 + imageWidth * scale * .008,
+          top: (height - imageHeight * scale) / 2 + imageHeight * scale * .006,
+          width: imageWidth * scale * .26,
+          height: imageHeight * scale * .045,
+        };
+      }
+
+      function clearSnowTooltip() {
+        pinnedSnowButton?.setAttribute("aria-pressed", "false");
+        pinnedSnowButton = null;
+        snowTooltip.hidden = true;
+      }
+
+      function snowStationLabel(point) {
+        const elevation = Number.isFinite(point.elevationM) ? ` · ${point.elevationM.toLocaleString()} m elevation` : "";
+        const change = point.kind === "change";
+        const sign = change && point.cm > 0 ? "+" : "";
+        const clock = (iso) => {
+          const date = new Date(iso ?? "");
+          return Number.isFinite(date.valueOf()) ? date.toISOString().slice(5, 10) + " " +
+            date.toISOString().slice(11, 16) + "Z" : "";
+        };
+        const end = clock(point.observedUtc);
+        const start = clock(point.startUtc);
+        const observed = start && end ? ` · ${start} to ${end} (UTC)` :
+          end ? ` · Observed ${end} (UTC)` : "";
+        return `${point.name} · ${sign}${point.cm} cm ${change ? "observed change" : "measured depth"}${elevation}${observed}${point.uncertain ? " · Timing uncertain" : ""}`;
+      }
+
+      function updateSnowStations() {
+        const stage = animationImage.parentElement;
+        const product = hutView ? productFor(activeRun, "continental_rain_snow_huts") : currentProduct();
+        const points = activeProductKey === "continental_rain_snow" && frames[currentIndex]?.hour === 0
+          ? product?.snowStationPointsV1 : null;
+        const ready = animationImage.complete && animationImage.naturalWidth > 0 &&
+          animationImage.currentSrc === displayUrl();
+        const key = ready && points?.length ? currentBaseFrameUrl : "";
+        snowStations.hidden = !key;
+        if (snowFrameKey !== key) {
+          snowFrameKey = key;
+          clearSnowTooltip();
+          snowStations.replaceChildren(snowStationHint, snowTooltip);
+          if (key) {
+            for (const point of points) {
+              if (!(point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1 && Number.isFinite(point.cm))) continue;
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "snow-station";
+              button.style.left = `${point.x * 100}%`;
+              button.style.top = `${point.y * 100}%`;
+              const label = snowStationLabel(point);
+              button.setAttribute("aria-label", label);
+              button.setAttribute("aria-pressed", "false");
+              const show = () => {
+                snowTooltip.textContent = label;
+                snowTooltip.classList.toggle("above", point.y > .6);
+                snowTooltip.hidden = false;
+              };
+              button.addEventListener("pointerenter", (event) => {
+                if (!pinnedSnowButton && event.pointerType !== "touch") show();
+              });
+              button.addEventListener("pointerleave", () => {
+                if (!pinnedSnowButton && !button.matches(":focus-visible")) snowTooltip.hidden = true;
+              });
+              button.addEventListener("focus", () => {
+                if (!pinnedSnowButton || button.matches(":focus-visible")) {
+                  clearSnowTooltip();
+                  show();
+                }
+              });
+              button.addEventListener("blur", () => {
+                if (!pinnedSnowButton) snowTooltip.hidden = true;
+              });
+              button.addEventListener("click", () => {
+                const wasSelected = pinnedSnowButton === button;
+                clearSnowTooltip();
+                if (!wasSelected) {
+                  pinnedSnowButton = button;
+                  button.setAttribute("aria-pressed", "true");
+                  show();
+                }
+              });
+              snowStations.append(button);
+            }
+          }
+        }
+        if (key) {
+          const width = animationImage.naturalWidth, height = animationImage.naturalHeight;
+          const scale = Math.min(stage.clientWidth / width, stage.clientHeight / height);
+          Object.assign(snowStations.style, {
+            left: `${(stage.clientWidth - width * scale) / 2}px`,
+            top: `${(stage.clientHeight - height * scale) / 2}px`,
+            width: `${width * scale}px`, height: `${height * scale}px`
+          });
+        }
+      }
+
+      function updateHutControls() {
+        updateSnowStations();
+        for (const button of [prevButton, playButton, nextButton]) {
+          button.hidden = hutView;
+        }
+        const stage = animationImage.parentElement;
+        const ready = animationImage.complete && animationImage.naturalWidth > 0;
+        hutHotspot.hidden = frames[currentIndex]?.hour !== 0 || !hutViewUrl() || !ready;
+        hutHotspot.setAttribute("aria-label", hutView ? "Return to original frame" : "Show hut names");
+        hutHotspot.title = hutView ? "Original frame" : "Hut names";
+        if (!hutHotspot.hidden) {
+          const bounds = hutHotspotBounds(stage.clientWidth, stage.clientHeight,
+            animationImage.naturalWidth, animationImage.naturalHeight);
+          for (const [key, value] of Object.entries(bounds)) {
+            hutHotspot.style[key] = `${value}px`;
+          }
+        }
+      }
+
+      function setHutView(enabled) {
+        stopAnimation();
+        hutView = Boolean(enabled && hutViewUrl());
+        setFrame(0);
+        if (hutView) {
+          hutHotspot.focus({preventScroll: true});
+        } else {
+          frameSlider.focus({preventScroll: true});
+        }
+      }
+
+      function clearCompositeFrameCache() {
+        compositeCacheGeneration += 1;
+        compositeUnavailable = false;
+        for (const url of compositeFrameUrls.values()) {
+          URL.revokeObjectURL(url);
+        }
+        compositeFrameUrls.clear();
+        currentCompositeKey = "";
+      }
+
+      function cacheCompositeFrame(key, url) {
+        const previous = compositeFrameUrls.get(key);
+        if (previous) {
+          URL.revokeObjectURL(previous);
+          compositeFrameUrls.delete(key);
+        }
+        compositeFrameUrls.set(key, url);
+        while (compositeFrameUrls.size > COMPOSITE_FRAME_CACHE_LIMIT) {
+          const oldest = compositeFrameUrls.entries().next().value;
+          if (!oldest) {
+            break;
+          }
+          compositeFrameUrls.delete(oldest[0]);
+          URL.revokeObjectURL(oldest[1]);
+        }
+      }
+
+      function fireOverlayApplies() {
+        const product = currentProduct();
+        return Boolean(
+          desiredFireOverlayUrl &&
+          desiredFireOverlayProductKey &&
+          desiredFireOverlayProductKey === product?.key
+        );
+      }
+
+      function fireOverlayReady() {
+        return Boolean(
+          fireOverlayApplies() &&
+          fireActivityOverlay.src === desiredFireOverlayUrl &&
+          fireActivityOverlay.complete &&
+          fireActivityOverlay.naturalWidth > 0
+        );
+      }
+
+      function compositeKeyFor(url) {
+        return fireOverlayApplies() ? `${url}|${desiredFireOverlayUrl}` : "";
+      }
+
+      function showCurrentFrameImage() {
+        if (!currentBaseFrameUrl) {
+          return;
+        }
+        currentCompositeKey = compositeKeyFor(currentBaseFrameUrl);
+        if (!hutView && !loadedFrameUrls.has(currentBaseFrameUrl) && !failedFrameUrls.has(currentBaseFrameUrl)) return;
+        const cached = currentCompositeKey
+          ? compositeFrameUrls.get(currentCompositeKey)
+          : "";
+        if (cached) {
+          fireActivityOverlay.hidden = true;
+          if (animationImage.src !== cached) {
+            animationImage.src = cached;
+          }
+          return;
+        }
+        if (animationImage.src !== displayUrl()) {
+          animationImage.src = displayUrl();
+        }
+        fireActivityOverlay.hidden = !fireOverlayReady();
+        composeCurrentFrame();
+      }
+
+      function composeCurrentFrame() {
+        const key = currentCompositeKey;
+        if (
+          !key ||
+          compositeFrameUrls.has(key) ||
+          compositeBuildKey ||
+          compositeUnavailable ||
+          !compositeContext ||
+          !fireOverlayReady() ||
+          (animationImage.src !== displayUrl() && animationImage.src !== currentBaseFrameUrl) ||
+          !animationImage.complete ||
+          animationImage.naturalWidth < 1
+        ) {
+          return;
+        }
+        const generation = compositeCacheGeneration;
+        compositeBuildKey = key;
+        try {
+          compositeCanvas.width = animationImage.naturalWidth;
+          compositeCanvas.height = animationImage.naturalHeight;
+          compositeContext.clearRect(0, 0, compositeCanvas.width, compositeCanvas.height);
+          compositeContext.drawImage(animationImage, 0, 0);
+          compositeContext.drawImage(
+            fireActivityOverlay,
+            0,
+            0,
+            compositeCanvas.width,
+            compositeCanvas.height,
+          );
+          compositeCanvas.toBlob((blob) => {
+            compositeBuildKey = "";
+            if (generation !== compositeCacheGeneration) {
+              composeCurrentFrame();
+              return;
+            }
+            if (blob) {
+              const compositeUrl = URL.createObjectURL(blob);
+              cacheCompositeFrame(key, compositeUrl);
+              if (key === currentCompositeKey) {
+                fireActivityOverlay.hidden = true;
+                animationImage.src = compositeUrl;
+              }
+              if (currentCompositeKey && !compositeFrameUrls.has(currentCompositeKey)) {
+                composeCurrentFrame();
+              }
+            } else {
+              compositeUnavailable = true;
+              console.warn("Could not flatten the current fire-activity image.");
+            }
+          }, "image/png");
+        } catch (error) {
+          compositeBuildKey = "";
+          if (generation === compositeCacheGeneration) {
+            compositeUnavailable = true;
+          }
+          console.warn("Could not flatten the current fire-activity image.", error);
+        }
+      }
+
+      function renderFireActivityOverlay() {
+        const product = currentProduct();
+        const overlay = fireActivityManifest?.products?.[product?.key];
+        const canShow = Boolean(
+          followLatestRun &&
+          fireActivityManifest?.available &&
+          overlay?.image &&
+          overlay?.assetVersion &&
+          (!overlay.minimumRunStamp || activeRun.stamp >= overlay.minimumRunStamp)
+        );
+        if (!canShow) {
+          const changed = Boolean(desiredFireOverlayUrl || desiredFireOverlayProductKey);
+          desiredFireOverlayUrl = "";
+          desiredFireOverlayProductKey = "";
+          fireActivityOverlay.hidden = true;
+          fireActivityOverlay.removeAttribute("src");
+          fireActivityOverlay.removeAttribute("title");
+          if (changed) {
+            clearCompositeFrameCache();
+            showCurrentFrameImage();
+          }
+          return;
+        }
+        const url = new URL(overlay.image, window.location.href);
+        url.searchParams.set("v", overlay.assetVersion);
+        const changed = (
+          desiredFireOverlayUrl !== url.href ||
+          desiredFireOverlayProductKey !== product.key
+        );
+        if (changed) {
+          clearCompositeFrameCache();
+        }
+        desiredFireOverlayUrl = url.href;
+        desiredFireOverlayProductKey = product.key;
+        fireActivityOverlay.hidden = true;
+        fireActivityOverlay.title = `Current fire activity, updated ${fireActivityManifest.observationTime || "recently"}`;
+        showCurrentFrameImage();
+        if (fireActivityOverlay.src !== desiredFireOverlayUrl || !fireActivityOverlay.complete) {
+          fireActivityOverlay.src = desiredFireOverlayUrl;
+        }
+      }
+
+      async function refreshFireActivityManifest(config) {
+        const url = config?.fireActivityManifestUrl;
+        if (!url) {
+          fireActivityManifest = null;
+          renderFireActivityOverlay();
+          return;
+        }
+        try {
+          const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`, {
+            cache: "no-store",
+          });
+          if (!response.ok) {
+            throw new Error(`${url}: HTTP ${response.status}`);
+          }
+          const manifest = await response.json();
+          for (const overlay of Object.values(manifest.products || {})) {
+            if (overlay.image) {
+              overlay.image = new URL(overlay.image, response.url).href;
+            }
+          }
+          fireActivityManifest = manifest;
+          renderFireActivityOverlay();
+        } catch (error) {
+          console.warn("Fire-activity overlay manifest failed to load.", error);
+        }
+      }
+
+      function makeFrames(run, product) {
+        const init = new Date(run.init);
+        return product.hours.map((hour) => {
+          const fhour = padHour(hour);
+          const validDate = new Date(init.getTime() + hour * 60 * 60 * 1000);
+          const filename = `${product.filePrefix}_f${fhour}.png`;
+          return {
+            hour,
+            fhour,
+            validDate,
+            href: assetUrl(product, filename),
+            utcLabel: utc.format(validDate),
+            pacificLabel: pacific.format(validDate),
+          };
+        });
+      }
+
+      function renderRunOptions() {
+        runSelect.innerHTML = "";
+        for (const [index, run] of runs.entries()) {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = runLabel(run);
+          runSelect.appendChild(option);
+        }
+      }
+
+      function renderMenu() {
+        for (const [groupKey, keys] of Object.entries(plotGroups)) {
+          const groupActive = keys.includes(activeProductKey);
+          const plotButton = document.querySelector(`[data-plot-toggle="${groupKey}"]`);
+          const plotPanel = document.querySelector(`[data-plot-panel="${groupKey}"]`);
+          plotButton.disabled = false;
+          plotButton.classList.toggle("active", groupActive);
+          plotButton.classList.toggle("expanded", groupKey === expandedPlotKey);
+          plotPanel.classList.toggle("open", groupKey === expandedPlotKey);
+        }
+        for (const [areaKey, keys] of Object.entries(areaGroups)) {
+          const groupKey = areaPlotGroups[areaKey] || areaKey;
+          const areaButton = document.querySelector(`[data-area-toggle="${areaKey}"]`);
+          const modelPanel = document.querySelector(`[data-model-panel="${areaKey}"]`);
+          if (!areaButton || !modelPanel) {
+            continue;
+          }
+          areaButton.disabled = false;
+          areaButton.classList.toggle("expanded", areaKey === expandedAreaKey);
+          modelPanel.classList.toggle("open", groupKey === expandedPlotKey && areaKey === expandedAreaKey);
+        }
+        for (const key of productKeys) {
+          const modelButton = document.querySelector(`[data-product-select="${key}"]`);
+          if (!modelButton) {
+            continue;
+          }
+          const available = productAvailable(key);
+          modelButton.disabled = !available;
+          modelButton.classList.toggle("active", key === activeProductKey);
+        }
+      }
+
+      function renderSliderTicks() {
+        sliderTicks.innerHTML = "";
+        sliderTickLabels = [];
+        if (!frames.length) {
+          return;
+        }
+        const denominator = Math.max(frames.length - 1, 1);
+        const labelStride = Math.max(1, Math.ceil(denominator / 16));
+        const isEcmwfControl = [
+          "ecmwf_control_fourpanel",
+          "ecmwf_control_convective_fourpanel",
+          "ecmwf_ensemble_spread_500",
+        ].includes(activeProductKey);
+        frames.forEach((frame, index) => {
+          const isEndpoint = !isEcmwfControl && (index === 0 || index === frames.length - 1);
+          const isLabelledHour = isEcmwfControl
+            ? (frame.hour <= 144 ? frame.hour % 12 === 0 : frame.hour % 24 === 0)
+            : index % labelStride === 0;
+          if (!isEndpoint && !isLabelledHour) {
+            return;
+          }
+          const tick = document.createElement("span");
+          tick.textContent = String(frame.hour);
+          tick.style.left = `${(index / denominator) * 100}%`;
+          tick.dataset.frameIndex = String(index);
+          sliderTicks.appendChild(tick);
+          sliderTickLabels.push(tick);
+        });
+      }
+
+      function resetFramePreloads() {
+        loopController.abort();
+        loopController = new AbortController();
+        const pending = [...pendingFrameImages.values()];
+        pendingFrameImages.clear();
+        pending.forEach((image) => image.removeAttribute("src"));
+        decodedFrameImages.clear();
+        for (const url of loopImages.values()) URL.revokeObjectURL(url);
+        loopImages.clear();
+        loadedFrameUrls.clear();
+        failedFrameUrls.clear();
+        failedFrameDecodes.clear();
+        frameDecodedBytes.clear();
+        decodeTargets.clear();
+
+      }
+
+      function updateLoopProgress() {
+        loopProgress.max = Math.max(frames.length, 1);
+        loopProgress.value = loadedFrameUrls.size;
+        const failures = failedFrameUrls.size;
+        loopProgress.title = `${loadedFrameUrls.size} of ${frames.length} frames loaded` +
+          (failures ? ` · ${failures} unavailable` : "");
+        loopProgress.setAttribute("aria-valuetext", loopProgress.title);
+      }
+
+      function displayUrl() {
+        return loopImages.get(currentBaseFrameUrl) || currentBaseFrameUrl;
+      }
+
+      async function preloadFrame(href) {
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.fetchPriority = "low";
+        pendingFrameImages.set(href, image);
+        const isCurrent = () => pendingFrameImages.get(href) === image;
+        const finish = () => {
+          if (isCurrent()) {
+            pendingFrameImages.delete(href);
+            updateLoopProgress();
+            warmFrames();
+          }
+        };
+        image.onload = async () => {
+          if (!isCurrent()) {
+            return;
+          }
+
+          loadedFrameUrls.add(href);
+          if (href === currentBaseFrameUrl) showCurrentFrameImage();
+          frameDecodedBytes.set(href, image.naturalWidth * image.naturalHeight * 4);
+          updateDecodeTargets();
+          if (decodeTargets.has(href)) {
+            try {
+              await image.decode();
+              if (isCurrent() && decodeTargets.has(href)) {
+                decodedFrameImages.set(href, image);
+              }
+            } catch {
+              if (isCurrent()) {
+                failedFrameDecodes.add(href);
+              }
+            }
+          }
+          finish();
+        };
+        image.onerror = () => {
+          if (isCurrent()) {
+            failedFrameUrls.add(href);
+            URL.revokeObjectURL(loopImages.get(href));
+            loopImages.delete(href);
+            loadedFrameUrls.delete(href);
+            if (href === currentBaseFrameUrl) showCurrentFrameImage();
+          }
+          finish();
+        };
+        try {
+          // Keep the compressed bytes for the entire selected loop. Decoded pixels
+          // cost much more memory, so only keep nearby frames explicitly decoded.
+          if (!loopImages.has(href)) {
+            const response = await fetch(href, { signal: loopController.signal });
+            if (!response.ok) throw new Error(String(response.status));
+            const blob = await response.blob();
+            if (!isCurrent()) return;
+            loopImages.set(href, URL.createObjectURL(blob));
+          }
+          image.src = loopImages.get(href);
+        } catch {
+          if (isCurrent()) {
+            failedFrameUrls.add(href);
+            if (href === currentBaseFrameUrl) showCurrentFrameImage();
+            finish();
+          }
+        }
+      }
+
+      function frameWarmOrder() {
+        const count = frames.length;
+        const order = new Set();
+        const addOffset = (offset) => order.add(frames[(currentIndex + offset + count) % count].href);
+        addOffset(0);
+        for (let distance = 1; distance <= Math.min(6, count - 1); distance++) {
+          addOffset(distance);
+          addOffset(-distance);
+        }
+        for (let offset = 7; offset < count - 6; offset++) {
+          addOffset(offset);
+        }
+        return [...order];
+      }
+
+      function updateDecodeTargets(order = frameWarmOrder()) {
+        const saveData = navigator.connection?.saveData;
+        const count = saveData ? 3 : frames.length <= FULL_DECODE_FRAME_LIMIT ? frames.length : 13;
+        decodeTargets = new Set();
+        let budget = DECODED_FRAME_BUDGET;
+        for (const href of order.slice(0, count)) {
+          const bytes = frameDecodedBytes.get(href) || DEFAULT_FRAME_BYTES;
+          if (bytes <= budget) {
+            decodeTargets.add(href);
+            budget -= bytes;
+          }
+        }
+        for (const href of decodedFrameImages.keys()) {
+          if (!decodeTargets.has(href)) {
+            decodedFrameImages.delete(href);
+          }
+        }
+      }
+
+      function warmFrames() {
+        if (!frames.length) return;
+        const order = frameWarmOrder();
+        updateDecodeTargets(order);
+        const limit = navigator.connection?.saveData ? 3 : order.length;
+        for (const href of order.slice(0, limit)) {
+          if (pendingFrameImages.size >= PRELOAD_CONCURRENCY) {
+            break;
+          }
+          if (pendingFrameImages.has(href) || failedFrameUrls.has(href)) {
+            continue;
+          }
+          const needsDecode = decodeTargets.has(href) && !decodedFrameImages.has(href) && !failedFrameDecodes.has(href);
+          if (!loopImages.has(href) || needsDecode) {
+            preloadFrame(href);
+          }
+        }
+      }
+
+      function setProduct(productKey, openArea = true) {
+        const nextRunIndex = runIndexWithProduct(productKey);
+        if (nextRunIndex < 0) {
+          return;
+        }
+        followLatestRun = true;
+        activeRunIndex = nextRunIndex;
+        activeRun = runs[nextRunIndex];
+        runSelect.value = String(nextRunIndex);
+        const product = productFor(activeRun, productKey);
+        stopAnimation();
+        activeProductKey = productKey;
+        expandedPlotKey = groupForProduct(productKey);
+        expandedAreaKey = openArea ? areaForProduct(productKey) : "";
+        renderMenu();
+        renderActiveView();
+        updateLocationState();
+        frameSlider.focus({ preventScroll: true });
+      }
+
+      function renderActiveView() {
+        hutView = false;
+        const product = currentProduct();
+        if (!product) {
+          return;
+        }
+        runStatus.textContent = runLabel(activeRun);
+        const nextFrames = makeFrames(activeRun, product);
+        if (nextFrames.length !== frames.length || nextFrames.some((frame, i) => frame.href !== frames[i].href)) {
+          resetFramePreloads();
+        }
+        frames = nextFrames;
+        updateLoopProgress();
+        document.querySelector(".player").classList.toggle("static-view", frames.length <= 1);
+        frameSlider.max = String(Math.max(frames.length - 1, 0));
+        renderSliderTicks();
+        setFrame(0);
+        renderFireActivityOverlay();
+      }
+
+      function setRun(index, preserveRunMode = false) {
+        stopAnimation();
+        const latestRunIndexForSelectedProduct = runIndexWithProduct(activeProductKey);
+        activeRunIndex = index;
+        activeRun = runs[index] || runs[0] || fallbackRuns[0];
+        runSelect.value = String(index);
+        if (!productFor(activeRun, activeProductKey)) {
+          const fallbackProduct = [
+            "continental_lightning_twopanel",
+            "continental_temperature",
+            "continental_fwi2025_danger",
+            "fire_danger_verif",
+            "continental_lightning_verif",
+            "continental_fourpanel",
+            "ecmwf_control_convective_fourpanel",
+            "ecmwf_control_fourpanel",
+            "gefs_control_fourpanel",
+            "ecmwf_ensemble_spread_500",
+            "continental_rain_snow",
+          ].find((key) => Boolean(productFor(activeRun, key)));
+          if (fallbackProduct) {
+            activeProductKey = fallbackProduct;
+          }
+        }
+        if (!preserveRunMode) {
+          followLatestRun = activeRunIndex === latestRunIndexForSelectedProduct;
+        }
+        expandedPlotKey = groupForProduct(activeProductKey);
+        expandedAreaKey = areaForProduct(activeProductKey);
+        renderMenu();
+        renderActiveView();
+        updateLocationState();
+      }
+
+      function updateLocationState() {
+        if (!activeRun || !activeProductKey) {
+          return;
+        }
+        const targetUrl = new URL(window.location.href);
+        targetUrl.searchParams.set("product", activeProductKey);
+        targetUrl.searchParams.set("run", followLatestRun ? "latest" : activeRun.stamp);
+        window.history.replaceState({}, "", targetUrl);
+      }
+
+      function setFrame(index) {
+        if (!frames.length) {
+          return;
+        }
+        currentIndex = (index + frames.length) % frames.length;
+        const frame = frames[currentIndex];
+        const product = currentProduct();
+        currentBaseFrameUrl = frame.href;
+        failedFrameUrls.delete(frame.href);
+        if (hutView && frame.hour === 0 && hutViewUrl()) {
+          currentBaseFrameUrl = hutViewUrl();
+        } else {
+          hutView = false;
+        }
+        showCurrentFrameImage();
+        warmFrames();
+        animationImage.alt = hutView ? "Initial snow map with hut names on the left panel" : `${product.label} F${frame.fhour}`;
+        updateHutControls();
+        frameSlider.value = String(currentIndex);
+        sliderTickLabels.forEach((tick) => {
+          tick.classList.toggle("active", Number(tick.dataset.frameIndex) === currentIndex);
+        });
+      }
+
+      function setManualFrame(index) {
+        if (!frames.length) {
+          return;
+        }
+        hutView = false;
+        setFrame(Math.max(0, Math.min(index, frames.length - 1)));
+      }
+
+      function advanceFrame() {
+        setFrame(currentIndex + 1);
+      }
+
+      function startAnimation() {
+        if (timer) {
+          return;
+        }
+        if (hutView) {
+          hutView = false;
+          setFrame(currentIndex);
+        }
+        warmFrames();
+        playButton.textContent = "Pause";
+        playButton.setAttribute("aria-label", "Pause animation");
+        timer = window.setInterval(advanceFrame, Number(speedSelect.value));
+      }
+
+      function stopAnimation() {
+        if (!timer) {
+          return;
+        }
+        window.clearInterval(timer);
+        timer = null;
+        playButton.textContent = "Play";
+        playButton.setAttribute("aria-label", "Play animation");
+      }
+
+      function restartAnimationIfPlaying() {
+        if (!timer) {
+          return;
+        }
+        stopAnimation();
+        startAnimation();
+      }
+
+      function openPlayerOnly(productKey) {
+        if (runIndexWithProduct(productKey) < 0) {
+          return;
+        }
+        const targetUrl = new URL(window.location.href);
+        targetUrl.search = "";
+        targetUrl.searchParams.set("player", "1");
+        targetUrl.searchParams.set("product", productKey);
+        targetUrl.searchParams.set("run", "latest");
+        window.open(targetUrl.toString(), "_blank", "noopener");
+      }
+
+      document.querySelectorAll("[data-plot-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const groupKey = button.dataset.plotToggle;
+          const willOpen = expandedPlotKey !== groupKey;
+          expandedPlotKey = willOpen ? groupKey : "";
+          expandedAreaKey = "";
+          renderMenu();
+        });
+      });
+
+      document.querySelectorAll("[data-area-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const areaKey = button.dataset.areaToggle;
+          const groupKey = areaPlotGroups[areaKey] || areaKey;
+          expandedPlotKey = groupKey;
+          expandedAreaKey = expandedAreaKey === areaKey ? "" : areaKey;
+          renderMenu();
+        });
+      });
+
+      document.querySelectorAll("[data-product-select]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+          const productKey = button.dataset.productSelect;
+          if (event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            openPlayerOnly(productKey);
+            return;
+          }
+          selectLatestProduct(productKey);
+        });
+      });
+
+      playButton.addEventListener("click", () => {
+        if (timer) {
+          stopAnimation();
+        } else {
+          startAnimation();
+        }
+      });
+
+      hutHotspot.addEventListener("click", () => setHutView(!hutView));
+      animationImage.parentElement.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest(".snow-station")) clearSnowTooltip();
+      });
+      new ResizeObserver(updateHutControls).observe(animationImage.parentElement);
+      animationImage.addEventListener("error", () => {
+        if (hutView) {
+          setHutView(false);
+        }
+      });
+
+      prevButton.addEventListener("click", () => {
+        stopAnimation();
+        setManualFrame(currentIndex - 1);
+      });
+
+      nextButton.addEventListener("click", () => {
+        stopAnimation();
+        setManualFrame(currentIndex + 1);
+      });
+
+      frameSlider.addEventListener("input", (event) => {
+        stopAnimation();
+        setManualFrame(Number(event.target.value));
+      });
+
+      speedSelect.addEventListener("change", restartAnimationIfPlaying);
+
+      fireActivityOverlay.addEventListener("load", () => {
+        if (fireActivityOverlay.src === desiredFireOverlayUrl) {
+          showCurrentFrameImage();
+        }
+      });
+      fireActivityOverlay.addEventListener("error", () => {
+        fireActivityOverlay.hidden = true;
+        if (animationImage.src !== displayUrl()) {
+          animationImage.src = displayUrl();
+        }
+      });
+
+      animationImage.addEventListener("load", () => {
+        updateHutControls();
+        const cached = currentCompositeKey
+          ? compositeFrameUrls.get(currentCompositeKey)
+          : "";
+        if (cached && animationImage.src === cached) {
+          fireActivityOverlay.hidden = true;
+          return;
+        }
+        if (animationImage.src === displayUrl()) {
+          frameDecodedBytes.set(currentBaseFrameUrl, animationImage.naturalWidth * animationImage.naturalHeight * 4);
+          fireActivityOverlay.hidden = !fireOverlayReady();
+          composeCurrentFrame();
+        }
+      });
+
+      runSelect.addEventListener("change", (event) => {
+        setRun(Number(event.target.value));
+      });
+
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !snowTooltip.hidden) {
+          event.preventDefault();
+          clearSnowTooltip();
+          return;
+        }
+        if (event.key === "Escape" && hutView) {
+          event.preventDefault();
+          setHutView(false);
+          return;
+        }
+        if (event.target instanceof Element && event.target.matches("input, select")) {
+          return;
+        }
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          stopAnimation();
+          setManualFrame(currentIndex - 1);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          stopAnimation();
+          setManualFrame(currentIndex + 1);
+        } else if (event.key === " " && !event.target.closest?.("button, a")) {
+          event.preventDefault();
+          if (timer) {
+            stopAnimation();
+          } else {
+            startAnimation();
+          }
+        }
+      });
+
+      async function refreshRunManifest() {
+        let manifest = null;
+        try {
+          const configResponse = await fetch(`./config.json?v=${Date.now()}`, { cache: "no-store" });
+          const config = configResponse.ok ? await configResponse.json() : {};
+          void refreshFireActivityManifest(config);
+          const manifestUrls = Array.isArray(config.manifestUrls) && config.manifestUrls.length
+            ? config.manifestUrls
+            : ["./runs.json"];
+          const results = await Promise.allSettled(
+            manifestUrls.map(async (url) => {
+              const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`, {
+                cache: "no-store",
+              });
+              if (!response.ok) {
+                throw new Error(`${url}: HTTP ${response.status}`);
+              }
+              const data = await response.json();
+              for (const run of data.runs || []) {
+                for (const product of Object.values(run.products || {})) {
+                  if (product.imageBase) {
+                    product.imageBase = new URL(product.imageBase, response.url).href;
+                  }
+                }
+              }
+              return data;
+            }),
+          );
+          const runMap = new Map();
+          const generatedValues = [];
+          for (const result of results) {
+            if (result.status !== "fulfilled" || !Array.isArray(result.value.runs)) {
+              if (result.status === "rejected") {
+                console.warn("Forecast manifest failed to load.", result.reason);
+              }
+              continue;
+            }
+            generatedValues.push(result.value.generated || "");
+            for (const candidate of result.value.runs) {
+              const existing = runMap.get(candidate.stamp);
+              if (existing) {
+                existing.products = { ...(existing.products || {}), ...(candidate.products || {}) };
+              } else {
+                runMap.set(candidate.stamp, {
+                  ...candidate,
+                  products: { ...(candidate.products || {}) },
+                });
+              }
+            }
+          }
+          if (runMap.size) {
+            runs = [...runMap.values()].sort(
+              (left, right) => new Date(right.init).getTime() - new Date(left.init).getTime(),
+            );
+            manifestVersion = generatedValues.sort().at(-1) || String(Date.now());
+            manifest = {
+              generated: manifestVersion,
+              defaultProduct: config.defaultProduct || "continental_fourpanel",
+              runs,
+            };
+          }
+        } catch (error) {
+          console.warn("Using fallback forecast run list.", error);
+        }
+        renderRunOptions();
+        return manifest;
+      }
+
+      async function selectLatestProduct(productKey) {
+        await refreshRunManifest();
+        setProduct(productKey, true);
+      }
+
+      async function loadRuns() {
+        const manifest = await refreshRunManifest();
+        const preferredProductKey = requestedProductKey || manifest?.defaultProduct || activeProductKey;
+        const latestProductRunIndex = runIndexWithProduct(preferredProductKey);
+        if (latestProductRunIndex >= 0) {
+          activeProductKey = preferredProductKey;
+          activeRunIndex = latestProductRunIndex;
+        }
+        if (!requestedLatestRun) {
+          const requestedRunIndex = runs.findIndex((run) => run.stamp === requestedRunStamp);
+          if (requestedRunIndex >= 0 && productFor(runs[requestedRunIndex], activeProductKey)) {
+            activeRunIndex = requestedRunIndex;
+            followLatestRun = false;
+          } else {
+            followLatestRun = true;
+          }
+        }
+        setRun(activeRunIndex, true);
+      }
+
+      loadRuns();
+      window.setInterval(async () => {
+        try {
+          const response = await fetch(`./config.json?v=${Date.now()}`, { cache: "no-store" });
+          const config = response.ok ? await response.json() : {};
+          await refreshFireActivityManifest(config);
+        } catch (error) {
+          console.warn("Fire-activity overlay refresh failed.", error);
+        }
+      }, 60 * 60 * 1000);
+    </script>
+  </body>
+</html>
