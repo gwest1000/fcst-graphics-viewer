@@ -469,9 +469,9 @@
         box-shadow: 0 2px 9px #1a2b3850;
         font-size: .8rem;
         text-align: center;
+        white-space: pre-line;
         pointer-events: none;
       }
-      .snow-tooltip.above { top: 9%; bottom: auto; }
       .snow-station-hint {
         position: absolute;
         right: 1%;
@@ -1016,10 +1016,11 @@
         snowTooltip.hidden = true;
       }
 
-      function snowStationLabel(point) {
+      function snowStationLines(point) {
         const elevation = Number.isFinite(point.elevationM) ? ` · ${point.elevationM.toLocaleString()} m elevation` : "";
-        const change = point.kind === "change";
-        const sign = change && point.cm > 0 ? "+" : "";
+        const quantity = point.kind === "change" ? "change" : "depth";
+        const amount = (cm) => Number.isFinite(cm)
+          ? `${quantity === "change" && cm > 0 ? "+" : ""}${cm} cm` : "Unavailable";
         const clock = (iso) => {
           const date = new Date(iso ?? "");
           return Number.isFinite(date.valueOf()) ? date.toISOString().slice(5, 10) + " " +
@@ -1027,9 +1028,14 @@
         };
         const end = clock(point.observedUtc);
         const start = clock(point.startUtc);
-        const observed = start && end ? ` · ${start} to ${end} (UTC)` :
-          end ? ` · Observed ${end} (UTC)` : "";
-        return `${point.name} · ${sign}${point.cm} cm ${change ? "observed change" : "measured depth"}${elevation}${observed}${point.uncertain ? " · Timing uncertain" : ""}`;
+        const observed = start && end ? `${start} to ${end} (UTC)` :
+          end ? `Observed ${end} (UTC)` : "";
+        return [
+          `${point.name}${elevation}`,
+          `Observed ${quantity} · ${amount(point.cm)}`,
+          `HRDPS ${quantity} (nearest grid point) · ${amount(point.modelCm)}`,
+          [observed, point.uncertain ? "Timing uncertain" : ""].filter(Boolean).join(" · "),
+        ].filter(Boolean);
       }
 
       function updateSnowStations() {
@@ -1053,12 +1059,11 @@
               button.className = "snow-station";
               button.style.left = `${point.x * 100}%`;
               button.style.top = `${point.y * 100}%`;
-              const label = snowStationLabel(point);
-              button.setAttribute("aria-label", label);
+              const lines = snowStationLines(point);
+              button.setAttribute("aria-label", lines.join(". "));
               button.setAttribute("aria-pressed", "false");
               const show = () => {
-                snowTooltip.textContent = label;
-                snowTooltip.classList.toggle("above", point.y > .6);
+                snowTooltip.textContent = lines.join("\n");
                 snowTooltip.hidden = false;
               };
               button.addEventListener("pointerenter", (event) => {
