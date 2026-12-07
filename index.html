@@ -484,6 +484,15 @@
       }
       .snow-stations[hidden], .snow-tooltip[hidden] { display: none; }
 
+      .rain-cover-tooltip {
+        position: absolute; z-index: 6; pointer-events: none;
+        background: #fff; color: #17272b; border: 1px solid #2d4639;
+        border-radius: 6px; box-shadow: 0 3px 12px #22334435;
+        padding: .45rem .6rem; line-height: 1.45; font-size: .84rem; min-width: 10rem;
+      }
+      .rain-cover-tooltip[hidden] {display: none;}
+      .rain-cover-tooltip :is(strong, small) {display: block;}
+
       .hut-hotspot {
         position: absolute;
         z-index: 3;
@@ -748,6 +757,7 @@
             </select>
           </div>
           <div class="stage">
+            <div id="rainCoverReadout" class="rain-cover-tooltip" role="status" hidden></div>
             <div id="snowStations" class="snow-stations" role="group" aria-label="Measured snow stations" hidden>
               <span id="snowStationHint" class="snow-station-hint">Hover or tap station dots</span>
               <div id="snowTooltip" class="snow-tooltip" role="status" hidden></div>
@@ -872,6 +882,10 @@
       const runSelect = document.querySelector("#runSelect");
       const runStatus = document.querySelector("#runStatus");
       const animationImage = document.querySelector("#animationImage");
+      const rainCoverReadout = document.querySelector("#rainCoverReadout");
+      let rainCoverKey = "";
+      let rainCoverData = null;
+      let lastRainPointer = null;
       const fireActivityOverlay = document.querySelector("#fireActivityOverlay");
       const sliderTicks = document.querySelector("#sliderTicks");
       const frameSlider = document.querySelector("#frameSlider");
@@ -1657,10 +1671,126 @@
         window.history.replaceState({}, "", targetUrl);
       }
 
+      // The approved public rain breakdown rides in the same versioned PNG.
+      function clearRainCoverTooltip() {
+        rainCoverReadout.hidden = true;
+      }
+
+      function unpackRainCoverChunk(bytes) {
+        const sig = [137,80,78,71,13,10,26,10];
+        if (!sig.every((n,i) => bytes[i] === n)) return null;
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        for (let offset=8; offset+12<=bytes.length;) {
+          const len=dv.getUint32(offset), code=dv.getUint32(offset+4);
+          if (offset+len+12>bytes.length || code===0x49454e44) return null;
+          if (code===0x7261496e) return len>0 && len<=2097152 ? bytes.subarray(offset+8,offset+8+len) : null;
+          offset+=len+12;
+        }
+        return null;
+      }
+
+      async function decodeRainCover(bytes) {
+        const chunk=unpackRainCoverChunk(bytes);
+        if (!chunk) return null;
+        const reader=new Blob([chunk]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+        const parts=[]; let count=0;
+        try {
+          for (;;) {
+            const {done,value}=await reader.read();
+            if (done) break;
+            count+=value.byteLength;
+            if (count>14000000) { await reader.cancel(); return null; }
+            parts.push(value);
+          }
+        } finally { reader.releaseLock(); }
+        const buf=new Uint8Array(count);let offset=0;
+        for (const part of parts) {buf.set(part,offset);offset+=part.byteLength;}
+        if (count<32) return null;
+        const view=new DataView(buf.buffer);
+        if (view.getUint32(0)!==0x524e4331) return null;
+        const nx=view.getUint16(4,true), ny=view.getUint16(6,true), n=view.getUint32(8,true);
+        const bounds=[12,16,20,24].map(i=>view.getFloat32(i,true));
+        if (!nx || !ny || !n || nx>1600 || ny>1600 || n>200000 ||
+            count!==32+4*nx*ny+16*n || bounds.some(x=>!Number.isFinite(x)||x<0||x>1)) return null;
+        return {view,nx,ny,n,bounds,valueStart:32+4*nx*ny};
+      }
+
+      async function prepareRainCover() {
+        const url=displayUrl();
+        const wants=activeProductKey==="continental_rain_snow" && frames[currentIndex]?.hour>0 &&
+          typeof DecompressionStream==="function" && animationImage.currentSrc===url;
+        if (!wants) return;
+        if (rainCoverKey===url) return;
+        rainCoverKey=url;
+        rainCoverData=null;
+        clearRainCoverTooltip();
+        try {
+          const response=await fetch(url);
+          if (!response.ok) return;
+          const blob=await response.blob();
+          if (blob.size>5000000) return;
+          const data=await decodeRainCover(new Uint8Array(await blob.arrayBuffer()));
+          if (rainCoverKey===url && displayUrl()===url) {
+            rainCoverData=data;
+            if (lastRainPointer && data && !timer) inspectRainCover(lastRainPointer);
+          }
+        } catch (error) {
+          console.warn("Rain breakdown unavailable:", error);
+        }
+      }
+
+      function inspectRainCover(event) {
+        const img=animationImage, stage=img.parentElement;
+        if (timer || event.pointerType==="touch" || activeProductKey!=="continental_rain_snow" ||
+            !(frames[currentIndex]?.hour>0)) {clearRainCoverTooltip();return;}
+        lastRainPointer=event;
+        const data=rainCoverData;
+        if (!data || displayUrl()!==rainCoverKey || img.currentSrc!==rainCoverKey) {
+          clearRainCoverTooltip();
+          void prepareRainCover();
+          return;
+        }
+        const rect=img.getBoundingClientRect(), stageRect=stage.getBoundingClientRect();
+        const scale=Math.min(rect.width/img.naturalWidth,rect.height/img.naturalHeight);
+        const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+        const x=(event.clientX-rect.left-(rect.width-iw)/2)/iw;
+        const y=(event.clientY-rect.top-(rect.height-ih)/2)/ih;
+        const [left,top,w,h]=data.bounds;
+        const ix=Math.floor((x-left)*data.nx/w),iy=Math.floor((y-top)*data.ny/h);
+        if (ix<0 || iy<0 || ix>=data.nx || iy>=data.ny) {clearRainCoverTooltip();return;}
+        const index=data.view.getUint32(32+4*(iy*data.nx+ix),true);
+        if (index>=data.n) {clearRainCoverTooltip();return;}
+        const values=[0,1,2,3].map(i=>data.view.getUint32(data.valueStart+16*index+4*i,true));
+        if (values[0]===0xffffffff) {clearRainCoverTooltip();return;}
+        const amount=(n)=>n===0xffffffff ? "Unavailable" :
+          (n/100).toLocaleString(undefined,{maximumFractionDigits:2})+" mm";
+        rainCoverReadout.replaceChildren();
+        const title=document.createElement("strong");
+        title.textContent="Total rain: "+amount(values[0]);rainCoverReadout.append(title);
+        for (const [i,label] of [[1,"On snow"],[2,"On bare ground"],[3,"Unassigned"]]) {
+          if (i===3 && values[i]===0) continue;
+          if (i===3 && values.slice(1).every(v=>v===0xffffffff)) continue;
+          const line=document.createElement("div");
+          line.textContent=label+": "+amount(values[i]);rainCoverReadout.append(line);
+        }
+        const hours=data.view.getUint8(28);
+        if (hours>0) {
+          const note=document.createElement("small");note.textContent=hours+"-hour model intervals";
+          rainCoverReadout.append(note);
+        }
+        rainCoverReadout.hidden=false;
+        rainCoverReadout.style.left=Math.max(2,Math.min(stage.clientWidth-rainCoverReadout.offsetWidth-4,
+          event.clientX-stageRect.left+12))+"px";
+        rainCoverReadout.style.top=Math.max(2,Math.min(stage.clientHeight-rainCoverReadout.offsetHeight-2,
+          event.clientY-stageRect.top+12))+"px";
+      }
+
       function setFrame(index) {
         if (!frames.length) {
           return;
         }
+        clearRainCoverTooltip();
+        lastRainPointer = null;
         currentIndex = (index + frames.length) % frames.length;
         const frame = frames[currentIndex];
         const product = currentProduct();
@@ -1817,6 +1947,11 @@
         }
       });
 
+      animationImage.parentElement.addEventListener("pointermove", inspectRainCover);
+      animationImage.parentElement.addEventListener("pointerleave", () => {
+        lastRainPointer = null;
+        clearRainCoverTooltip();
+      });
       animationImage.addEventListener("load", () => {
         updateHutControls();
         const cached = currentCompositeKey
