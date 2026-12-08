@@ -1699,7 +1699,7 @@
             const {done,value}=await reader.read();
             if (done) break;
             count+=value.byteLength;
-            if (count>14000000) { await reader.cancel(); return null; }
+            if (count>32+4*1600*1600+24*200000) { await reader.cancel(); return null; }
             parts.push(value);
           }
         } finally { reader.releaseLock(); }
@@ -1707,12 +1707,14 @@
         for (const part of parts) {buf.set(part,offset);offset+=part.byteLength;}
         if (count<32) return null;
         const view=new DataView(buf.buffer);
-        if (view.getUint32(0)!==0x524e4331) return null;
+        const magic=view.getUint32(0);
+        const cellBytes=magic===0x524e4331 ? 16 : magic===0x524e4332 ? 24 : 0;
+        if (!cellBytes) return null;
         const nx=view.getUint16(4,true), ny=view.getUint16(6,true), n=view.getUint32(8,true);
         const bounds=[12,16,20,24].map(i=>view.getFloat32(i,true));
         if (!nx || !ny || !n || nx>1600 || ny>1600 || n>200000 ||
-            count!==32+4*nx*ny+16*n || bounds.some(x=>!Number.isFinite(x)||x<0||x>1)) return null;
-        return {view,nx,ny,n,bounds,valueStart:32+4*nx*ny};
+            count!==32+4*nx*ny+cellBytes*n || bounds.some(x=>!Number.isFinite(x)||x<0||x>1)) return null;
+        return {view,nx,ny,n,bounds,cellBytes,valueStart:32+4*nx*ny};
       }
 
       async function prepareRainCover() {
@@ -1760,21 +1762,34 @@
         if (ix<0 || iy<0 || ix>=data.nx || iy>=data.ny) {clearRainCoverTooltip();return;}
         const index=data.view.getUint32(32+4*(iy*data.nx+ix),true);
         if (index>=data.n) {clearRainCoverTooltip();return;}
-        const values=[0,1,2,3].map(i=>data.view.getUint32(data.valueStart+16*index+4*i,true));
-        if (values[0]===0xffffffff) {clearRainCoverTooltip();return;}
-        const amount=(n)=>n===0xffffffff ? "Unavailable" :
-          (n/100).toLocaleString(undefined,{maximumFractionDigits:2})+" mm";
+        const base=data.valueStart+data.cellBytes*index;
+        const values=[0,1,2,3].map(i=>data.view.getUint32(base+4*i,true));
+        const elevation=data.cellBytes===24 ? data.view.getInt32(base+16,true) : -2147483648;
+        const depth=data.cellBytes===24 ? data.view.getUint32(base+20,true) : 0xffffffff;
+        const hasRain=values[0]!==0xffffffff;
+        const hasSnowGrid=elevation!==-2147483648 || depth!==0xffffffff;
+        if (!hasRain && !hasSnowGrid) {clearRainCoverTooltip();return;}
+        const amount=(n,unit)=>n===0xffffffff ? "Unavailable" :
+          (n/100).toLocaleString(undefined,{maximumFractionDigits:2})+" "+unit;
+        const addLine=(text,tag="div")=>{
+          const el=document.createElement(tag);
+          el.textContent=text;rainCoverReadout.append(el);
+        };
         rainCoverReadout.replaceChildren();
-        const title=document.createElement("strong");
-        title.textContent="Total rain: "+amount(values[0]);rainCoverReadout.append(title);
-        for (const [i,label] of [[1,"On snow"],[2,"On bare ground"],[3,"Unassigned"]]) {
-          if (i===3 && values[i]===0) continue;
-          if (i===3 && values.slice(1).every(v=>v===0xffffffff)) continue;
-          const line=document.createElement("div");
-          line.textContent=label+": "+amount(values[i]);rainCoverReadout.append(line);
+        if (hasRain) {
+          addLine("Total rain: "+amount(values[0],"mm"),"strong");
+          for (const [i,label] of [[1,"On snow"],[2,"On bare ground"],[3,"Unassigned"]]) {
+            if (i===3 && (values[i]===0 || values.slice(1).every(v=>v===0xffffffff))) continue;
+            addLine(label+": "+amount(values[i],"mm"));
+          }
+        }
+        if (hasSnowGrid) {
+          addLine("Model snow depth (at valid time): "+amount(depth,"cm"));
+          addLine("Model grid elevation: "+
+            (elevation===-2147483648 ? "Unavailable" : elevation.toLocaleString()+" m"));
         }
         const hours=data.view.getUint8(28);
-        if (hours>0) {
+        if (hasRain && hours>0) {
           const note=document.createElement("small");note.textContent=hours+"-hour model intervals";
           rainCoverReadout.append(note);
         }
