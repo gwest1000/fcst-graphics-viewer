@@ -1033,9 +1033,11 @@
 
       function snowStationLines(point) {
         const elevation = Number.isFinite(point.elevationM) ? ` · ${point.elevationM.toLocaleString()} m elevation` : "";
-        const quantity = point.kind === "change" ? "change" : "depth";
-        const amount = (cm) => Number.isFinite(cm)
-          ? `${quantity === "change" && cm > 0 ? "+" : ""}${cm} cm` : "Unavailable";
+        const swe = point.kind === "swe" || point.kind === "swe-change";
+        const change = point.kind === "change" || point.kind === "swe-change";
+        const quantity = swe ? (change ? "SWE change" : "SWE") : (change ? "change" : "depth");
+        const amount = (value) => Number.isFinite(value)
+          ? `${change && value > 0 ? "+" : ""}${value} ${swe ? "mm" : "cm"}` : "Unavailable";
         const clock = (iso) => {
           const date = new Date(iso ?? "");
           return Number.isFinite(date.valueOf()) ? date.toISOString().slice(5, 10) + " " +
@@ -1047,17 +1049,20 @@
           end ? `Observed ${end} (UTC)` : "";
         return [
           `${point.name}${elevation}`,
-          `Observed ${quantity} · ${amount(point.cm)}`,
-          `HRDPS ${quantity} (nearest grid point) · ${amount(point.modelCm)}`,
+          `Observed ${quantity} · ${amount(swe ? point.mm : point.cm)}`,
+          `HRDPS ${quantity} (nearest grid point) · ${amount(swe ? point.modelMm : point.modelCm)}`,
           [observed, point.uncertain ? "Timing uncertain" : ""].filter(Boolean).join(" · "),
+          swe ? [point.provider || point.source, point.stationId].filter(Boolean).join(" · ") : "",
         ].filter(Boolean);
       }
 
       function updateSnowStations() {
         const stage = animationImage.parentElement;
         const product = hutView ? productFor(activeRun, "continental_rain_snow_huts") : currentProduct();
-        const points = activeProductKey === "continental_rain_snow" && frames[currentIndex]?.hour === 0
-          ? product?.snowStationPointsV1 : null;
+        const points = frames[currentIndex]?.hour === 0
+          ? (activeProductKey === "continental_rain_swe" ? product?.sweStationPointsV1
+            : activeProductKey === "continental_rain_snow" ? product?.snowStationPointsV1 : null)
+          : null;
         const ready = animationImage.complete && animationImage.naturalWidth > 0 &&
           animationImage.currentSrc === displayUrl();
         const key = ready && points?.length ? currentBaseFrameUrl : "";
@@ -1068,7 +1073,7 @@
           snowStations.replaceChildren(snowStationHint, snowTooltip);
           if (key) {
             for (const point of points) {
-              if (!(point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1 && Number.isFinite(point.cm))) continue;
+              if (!(point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1 && Number.isFinite(activeProductKey === "continental_rain_swe" ? point.mm : point.cm))) continue;
               const button = document.createElement("button");
               button.type = "button";
               button.className = "snow-station";
