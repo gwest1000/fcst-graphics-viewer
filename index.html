@@ -778,6 +778,7 @@
               hidden
             />
           </div>
+          <p id="sweObservationSources" style="margin:6px 0 0;font-size:.78rem" hidden>SWE observations: BC Automated Snow Weather Stations and USDA NRCS SNOTEL. Contains information licensed under the <a href="https://www2.gov.bc.ca/gov/content/data/open-data/open-government-license-bc">Open Government License – British Columbia</a>.</p>
         </section>
       </main>
     </div>
@@ -897,6 +898,7 @@
       const snowStations = document.querySelector("#snowStations");
       const snowTooltip = document.querySelector("#snowTooltip");
       const snowStationHint = document.querySelector("#snowStationHint");
+      const sweObservationSources = document.querySelector("#sweObservationSources");
       let snowFrameKey = "";
       let pinnedSnowButton = null;
 
@@ -1067,6 +1069,7 @@
           animationImage.currentSrc === displayUrl();
         const key = ready && points?.length ? currentBaseFrameUrl : "";
         snowStations.hidden = !key;
+        sweObservationSources.hidden = !(key && activeProductKey === "continental_rain_swe");
         if (snowFrameKey !== key) {
           snowFrameKey = key;
           clearSnowTooltip();
