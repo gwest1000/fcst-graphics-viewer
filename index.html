@@ -647,7 +647,8 @@
                 <span class="label">SW BC</span>
               </button>
               <div class="submenu" data-model-panel="rain_snow_swbc">
-                <button class="menu-button model" type="button" data-product-select="continental_rain_snow">HRDPS2.5</button>
+                <button class="menu-button model" type="button" data-product-select="continental_rain_snow">HRDPS2.5 · Snow depth</button>
+                <button class="menu-button model" type="button" data-product-select="continental_rain_swe">HRDPS2.5 · SWE</button>
               </div>
             </div>
             <button class="menu-button ptype" type="button" data-plot-toggle="temperature">
@@ -846,7 +847,7 @@
       }
 
       const plotGroups = {
-        rain_snow: ["continental_rain_snow"],
+        rain_snow: ["continental_rain_snow", "continental_rain_swe"],
         fourpanel: ["continental_fourpanel", "ecmwf_control_convective_fourpanel"],
         synoptic_fourpanel: ["ecmwf_control_fourpanel", "gefs_control_fourpanel"],
         ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
@@ -857,7 +858,7 @@
         fire_danger_verif: ["fire_danger_verif"],
       };
       const areaGroups = {
-        rain_snow_swbc: ["continental_rain_snow"],
+        rain_snow_swbc: ["continental_rain_snow", "continental_rain_swe"],
         fourpanel: ["continental_fourpanel", "ecmwf_control_convective_fourpanel"],
         synoptic_fourpanel: ["ecmwf_control_fourpanel", "gefs_control_fourpanel"],
         ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
@@ -1646,6 +1647,7 @@
             "gefs_control_fourpanel",
             "ecmwf_ensemble_spread_500",
             "continental_rain_snow",
+            "continental_rain_swe",
           ].find((key) => Boolean(productFor(activeRun, key)));
           if (fallbackProduct) {
             activeProductKey = fallbackProduct;
@@ -1719,7 +1721,7 @@
 
       async function prepareRainCover() {
         const url=displayUrl();
-        const wants=activeProductKey==="continental_rain_snow" && frames[currentIndex]?.hour>0 &&
+        const wants=["continental_rain_snow","continental_rain_swe"].includes(activeProductKey) && frames[currentIndex]?.hour>0 &&
           typeof DecompressionStream==="function" && animationImage.currentSrc===url;
         if (!wants) return;
         if (rainCoverKey===url) return;
@@ -1743,7 +1745,7 @@
 
       function inspectRainCover(event) {
         const img=animationImage, stage=img.parentElement;
-        if (timer || event.pointerType==="touch" || activeProductKey!=="continental_rain_snow" ||
+        if (timer || event.pointerType==="touch" || !["continental_rain_snow","continental_rain_swe"].includes(activeProductKey) ||
             !(frames[currentIndex]?.hour>0)) {clearRainCoverTooltip();return;}
         lastRainPointer=event;
         const data=rainCoverData;
@@ -1784,7 +1786,8 @@
           }
         }
         if (hasSnowGrid) {
-          addLine("Model snow depth (at valid time): "+amount(depth,"cm"));
+          const isSwe=activeProductKey==="continental_rain_swe";
+          addLine((isSwe ? "Estimated model SWE (at valid time): " : "Model snow depth (at valid time): ")+amount(depth,isSwe?"mm":"cm"));
           addLine("Model grid elevation: "+
             (elevation===-2147483648 ? "Unavailable" : elevation.toLocaleString()+" m"));
         }
