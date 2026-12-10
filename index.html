@@ -1038,6 +1038,10 @@
         const id = typeof point.stationId === "string" ? point.stationId : point.id;
         if (typeof id !== "string") return null;
         if (/^\d[A-Z]\d{2}[A-Z]?P$/.test(id)) {
+          if (point.kind !== "swe" && point.kind !== "swe-change") {
+            // The standard BC graph is SWE only; SnowAll includes hourly measured depth (SD).
+            return `https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/SnowAll/${id}.csv`;
+          }
           return `https://bcmoe-prod.aquaticinformatics.net/Report/Show/Snow.${id}.Automated%20Snow%20Weather%20Station%20Graph/`;
         }
         const snotel = /^(?:SNOTEL:)?(\d{3,5}:[A-Z]{2}:SNTL)$/.exec(id);
