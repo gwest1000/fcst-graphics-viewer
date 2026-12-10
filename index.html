@@ -449,7 +449,7 @@
         pointer-events: auto;
         cursor: pointer;
       }
-      .snow-station:is(:hover, :focus-visible, [aria-pressed="true"]) {
+      .snow-station:is(:hover, :focus-visible) {
         outline: 2px solid #fff;
         box-shadow: inset 0 0 0 2px #142b3b;
       }
@@ -482,7 +482,11 @@
         background: white;
         color: #162a37;
       }
-      .snow-stations[hidden], .snow-tooltip[hidden] { display: none; }
+      .snow-station-hint a {
+        margin-left: .4em;
+        pointer-events: auto;
+      }
+      .snow-stations[hidden], .snow-tooltip[hidden], .snow-station-hint a[hidden] { display: none; }
 
       .rain-cover-tooltip {
         position: absolute; z-index: 6; pointer-events: none;
@@ -760,7 +764,7 @@
           <div class="stage">
             <div id="rainCoverReadout" class="rain-cover-tooltip" role="status" hidden></div>
             <div id="snowStations" class="snow-stations" role="group" aria-label="Measured snow stations" hidden>
-              <span id="snowStationHint" class="snow-station-hint">Hover or tap station dots</span>
+              <span id="snowStationHint" class="snow-station-hint">Hover for data · click for source<a id="snowObservationLicense" href="https://www2.gov.bc.ca/gov/content/data/open-data/open-government-license-bc" target="_blank" rel="noopener noreferrer" aria-label="BC Automated Snow Weather Stations: Open Government License – British Columbia" hidden>BC data license</a></span>
               <div id="snowTooltip" class="snow-tooltip" role="status" hidden></div>
             </div>
             <button id="hutHotspot" class="hut-hotspot" type="button" aria-label="Show hut names" title="Hut names" hidden></button>
@@ -778,7 +782,6 @@
               hidden
             />
           </div>
-          <p id="sweObservationSources" style="margin:6px 0 0;font-size:.78rem" hidden>SWE observations: BC Automated Snow Weather Stations and USDA NRCS SNOTEL. Contains information licensed under the <a href="https://www2.gov.bc.ca/gov/content/data/open-data/open-government-license-bc">Open Government License – British Columbia</a>.</p>
         </section>
       </main>
     </div>
@@ -898,9 +901,8 @@
       const snowStations = document.querySelector("#snowStations");
       const snowTooltip = document.querySelector("#snowTooltip");
       const snowStationHint = document.querySelector("#snowStationHint");
-      const sweObservationSources = document.querySelector("#sweObservationSources");
+      const snowObservationLicense = document.querySelector("#snowObservationLicense");
       let snowFrameKey = "";
-      let pinnedSnowButton = null;
 
       const hutHotspot = document.querySelector("#hutHotspot");
       let hutView = false;
@@ -1028,9 +1030,37 @@
       }
 
       function clearSnowTooltip() {
-        pinnedSnowButton?.setAttribute("aria-pressed", "false");
-        pinnedSnowButton = null;
         snowTooltip.hidden = true;
+      }
+
+      // Build links from published network identifiers, not arbitrary URLs in the manifest.
+      function snowStationSource(point) {
+        const id = typeof point.stationId === "string" ? point.stationId : point.id;
+        if (typeof id !== "string") return null;
+        if (/^\d[A-Z]\d{2}[A-Z]?P$/.test(id)) {
+          return `https://bcmoe-prod.aquaticinformatics.net/Report/Show/Snow.${id}.Automated%20Snow%20Weather%20Station%20Graph/`;
+        }
+        const snotel = /^(?:SNOTEL:)?(\d{3,5}:[A-Z]{2}:SNTL)$/.exec(id);
+        if (snotel) {
+          const day = Date.parse(point.observedUtc ?? "");
+          const date = (ms) => new Date(ms).toISOString().slice(0, 10);
+          const period = Number.isFinite(day)
+            ? `${date(day - 7 * 86400000)},${date(day + 86400000)}` : "-7,0";
+          return "https://wcc.sc.egov.usda.gov/reportGenerator/view/customSingleStationReport/daily/" +
+            `${encodeURIComponent(snotel[1])}/${period}/WTEQ%3A%3Avalue%2CSNWD%3A%3Avalue`;
+        }
+        const avcan = /^AVCAN:(\d{1,6})$/.exec(id);
+        if (avcan) return `https://avalanche.ca/weather/stations/${avcan[1]}`;
+        if (/^(?:DIK|LCU|BLO)$/.test(id)) {
+          return `https://www.bchydro.com/info/res_hydromet/data/${id.toLowerCase()}.txt`;
+        }
+        if (/^VIU:(?:apelake|claytonfalls|mountmaya|mountarrowsmith)$/.test(id)) {
+          return "http://graph.viu-hydromet-wx.ca/";
+        }
+        if (id === "SNOWER:SNW-44cc19e804774af9844532f9") {
+          return "https://app.snower.fi/public";
+        }
+        return null;
       }
 
       function snowStationLines(point) {
@@ -1069,7 +1099,7 @@
           animationImage.currentSrc === displayUrl();
         const key = ready && points?.length ? currentBaseFrameUrl : "";
         snowStations.hidden = !key;
-        sweObservationSources.hidden = !(key && activeProductKey === "continental_rain_swe");
+        snowObservationLicense.hidden = !(key && activeProductKey === "continental_rain_swe");
         if (snowFrameKey !== key) {
           snowFrameKey = key;
           clearSnowTooltip();
@@ -1077,43 +1107,35 @@
           if (key) {
             for (const point of points) {
               if (!(point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1 && Number.isFinite(activeProductKey === "continental_rain_swe" ? point.mm : point.cm))) continue;
-              const button = document.createElement("button");
-              button.type = "button";
-              button.className = "snow-station";
-              button.style.left = `${point.x * 100}%`;
-              button.style.top = `${point.y * 100}%`;
+              const source = snowStationSource(point);
+              const dot = document.createElement(source ? "a" : "span");
+              dot.className = "snow-station";
+              dot.style.left = `${point.x * 100}%`;
+              dot.style.top = `${point.y * 100}%`;
               const lines = snowStationLines(point);
-              button.setAttribute("aria-label", lines.join(". "));
-              button.setAttribute("aria-pressed", "false");
+              if (source) {
+                dot.href = source;
+                dot.target = "_blank";
+                dot.rel = "noopener noreferrer";
+              } else {
+                dot.tabIndex = 0;
+                dot.setAttribute("role", "img");
+                dot.style.cursor = "default";
+              }
+              dot.setAttribute("aria-label", [lines.join(". "), source ? "Open station source in a new tab." : ""].filter(Boolean).join(". "));
               const show = () => {
                 snowTooltip.textContent = lines.join("\n");
                 snowTooltip.hidden = false;
               };
-              button.addEventListener("pointerenter", (event) => {
-                if (!pinnedSnowButton && event.pointerType !== "touch") show();
+              dot.addEventListener("pointerenter", (event) => {
+                if (event.pointerType !== "touch") show();
               });
-              button.addEventListener("pointerleave", () => {
-                if (!pinnedSnowButton && !button.matches(":focus-visible")) snowTooltip.hidden = true;
+              dot.addEventListener("pointerleave", () => {
+                if (!dot.matches(":focus-visible")) clearSnowTooltip();
               });
-              button.addEventListener("focus", () => {
-                if (!pinnedSnowButton || button.matches(":focus-visible")) {
-                  clearSnowTooltip();
-                  show();
-                }
-              });
-              button.addEventListener("blur", () => {
-                if (!pinnedSnowButton) snowTooltip.hidden = true;
-              });
-              button.addEventListener("click", () => {
-                const wasSelected = pinnedSnowButton === button;
-                clearSnowTooltip();
-                if (!wasSelected) {
-                  pinnedSnowButton = button;
-                  button.setAttribute("aria-pressed", "true");
-                  show();
-                }
-              });
-              snowStations.append(button);
+              dot.addEventListener("focus", show);
+              dot.addEventListener("blur", clearSnowTooltip);
+              snowStations.append(dot);
             }
           }
         }
