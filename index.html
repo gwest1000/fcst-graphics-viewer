@@ -1038,21 +1038,19 @@
         const id = typeof point.stationId === "string" ? point.stationId : point.id;
         if (typeof id !== "string") return null;
         if (/^\d[A-Z]\d{2}[A-Z]?P$/.test(id)) {
-          if (point.kind !== "swe" && point.kind !== "swe-change") {
-            // The standard BC graph is SWE only; SnowAll includes hourly measured depth (SD).
-            return `https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/SnowAll/${id}.csv`;
-          }
-          return `https://bcmoe-prod.aquaticinformatics.net/Report/Show/Snow.${id}.Automated%20Snow%20Weather%20Station%20Graph/`;
+          // BC's Working series is the recent telemetry; the standard seasonal report is daily SWE only.
+          const dataset = point.kind === "swe" || point.kind === "swe-change" ? "SW" : "SD";
+          return "https://bcmoe-prod.aquaticinformatics.net/Data/DataSet/Chart/Location/" +
+            `${id}/DataSet/${dataset}/Working/Interval/Latest`;
         }
         const snotel = /^(?:SNOTEL:)?(\d{3,5}:[A-Z]{2}:SNTL)$/.exec(id);
         if (snotel) {
-          const day = Date.parse(point.observedUtc ?? "");
-          const date = (ms) => new Date(ms).toISOString().slice(0, 10);
-          const period = Number.isFinite(day)
-            ? `${date(day - 7 * 86400000)},${date(day + 86400000)}` : "-7,0";
-          return "https://wcc.sc.egov.usda.gov/reportGenerator/view/customSingleStationReport/daily/" +
-            `${encodeURIComponent(snotel[1])}/${period}/WTEQ%3A%3Avalue%2CSNWD%3A%3Avalue`;
+          // Match the NRCS public daily chart recipe (depth and SWE are in inches).
+          return "https://wcc.sc.egov.usda.gov/reportGenerator/view/customChartReport/daily/start_of_period/" +
+            `${encodeURIComponent(snotel[1])}%257Cid%3D%2522%2522%257Cname/CurrentWY%2CCurrentWYEnd/` +
+            "WTEQ%3A%3Avalue%2CSNWD%3A%3Avalue%2CPREC%3A%3Avalue%2CSNDN%3A%3Avalue?fitToScreen=false&useLogScale=false";
         }
+        if (id === "MADIS:MTB42") return "https://nwac.us/weather/stations/mt-baker-ski-area?range=graphs";
         const avcan = /^AVCAN:(\d{1,6})$/.exec(id);
         if (avcan) return `https://avalanche.ca/weather/stations/${avcan[1]}`;
         if (/^(?:DIK|LCU|BLO)$/.test(id)) {
