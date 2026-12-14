@@ -1163,6 +1163,7 @@
         dot.addEventListener("click", () => {
           clearSnowTooltip();
           if (resortDepthReport.open) return;
+          stopAnimation();
           const frame = document.createElement("iframe");
           frame.title = "Whistler Blackcomb current conditions from SnowSure";
           frame.height = "350";
@@ -2114,6 +2115,7 @@
       });
 
       window.addEventListener("keydown", (event) => {
+        if (resortDepthReport.open) return;
         if (event.key === "Escape" && !snowTooltip.hidden) {
           event.preventDefault();
           clearSnowTooltip();
