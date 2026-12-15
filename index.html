@@ -711,6 +711,13 @@
               <div class="submenu" data-model-panel="temperature_bc">
                 <button class="menu-button model" type="button" data-product-select="continental_temperature">HRDPS 2.5 km</button>
               </div>
+              <button class="menu-button area" type="button" data-area-toggle="temperature_nh">
+                <span class="chevron" aria-hidden="true"></span>
+                <span class="label">Northern Hemisphere</span>
+              </button>
+              <div class="submenu" data-model-panel="temperature_nh">
+                <button class="menu-button model" type="button" data-product-select="ecmwf_ensemble_temperature_nh">IFS 26-member mean</button>
+              </div>
             </div>
             <button class="menu-button ptype" type="button" data-plot-toggle="lightning">
               <span class="chevron" aria-hidden="true"></span>
@@ -910,7 +917,7 @@
         synoptic_fourpanel: ["ecmwf_control_fourpanel", "gefs_control_fourpanel"],
         ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
         lightning: ["continental_lightning_twopanel"],
-        temperature: ["continental_temperature"],
+        temperature: ["continental_temperature", "ecmwf_ensemble_temperature_nh"],
         fwi2025_danger: ["continental_fwi2025_danger"],
         lightning_verif: ["continental_lightning_verif"],
         fire_danger_verif: ["fire_danger_verif"],
@@ -922,6 +929,7 @@
         ecmwf_ensemble_spread: ["ecmwf_ensemble_spread_500"],
         lightning_bc: ["continental_lightning_twopanel"],
         temperature_bc: ["continental_temperature"],
+        temperature_nh: ["ecmwf_ensemble_temperature_nh"],
         fwi2025_danger: ["continental_fwi2025_danger"],
         lightning_verif: ["continental_lightning_verif"],
         fire_danger_verif: ["fire_danger_verif"],
@@ -933,6 +941,7 @@
         ecmwf_ensemble_spread: "ecmwf_ensemble_spread",
         lightning_bc: "lightning",
         temperature_bc: "temperature",
+        temperature_nh: "temperature",
         fwi2025_danger: "fwi2025_danger",
         lightning_verif: "lightning_verif",
         fire_danger_verif: "fire_danger_verif",
@@ -1770,6 +1779,7 @@
             "ecmwf_control_fourpanel",
             "gefs_control_fourpanel",
             "ecmwf_ensemble_spread_500",
+            "ecmwf_ensemble_temperature_nh",
             "continental_rain_snow",
             "continental_rain_swe",
           ].find((key) => Boolean(productFor(activeRun, key)));
