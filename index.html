@@ -462,11 +462,17 @@
       .resort-depth-dot::before {
         content: "";
         position: absolute;
-        inset: 20%;
-        border: 1px solid #fff;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-sizing: border-box;
+        width: var(--snow-dot-size);
+        height: var(--snow-dot-size);
+        border: var(--snow-dot-edge) solid #111;
         border-radius: 50%;
-        box-shadow: 0 0 0 1px #233744;
-        background: var(--resort-depth-color, #fff);
+        box-shadow: 0 0 0 var(--snow-dot-halo) white;
+        background: var(--resort-depth-color, transparent);
+        pointer-events: none;
       }
       .resort-depth-credits {
         margin: 0;
@@ -1102,6 +1108,12 @@
         return null;
       }
 
+      function snowStationClock(iso) {
+        const date = new Date(iso ?? "");
+        return Number.isFinite(date.valueOf()) ? date.toISOString().slice(5, 10) + " " +
+          date.toISOString().slice(11, 16) + "Z" : "";
+      }
+
       function snowStationLines(point) {
         const elevation = Number.isFinite(point.elevationM) ? ` · ${point.elevationM.toLocaleString()} m elevation` : "";
         const swe = point.kind === "swe" || point.kind === "swe-change";
@@ -1109,13 +1121,8 @@
         const quantity = swe ? (change ? "SWE change" : "SWE") : (change ? "change" : "depth");
         const amount = (value) => Number.isFinite(value)
           ? `${change && value > 0 ? "+" : ""}${value} ${swe ? "mm" : "cm"}` : "Unavailable";
-        const clock = (iso) => {
-          const date = new Date(iso ?? "");
-          return Number.isFinite(date.valueOf()) ? date.toISOString().slice(5, 10) + " " +
-            date.toISOString().slice(11, 16) + "Z" : "";
-        };
-        const end = clock(point.observedUtc);
-        const start = clock(point.startUtc);
+        const end = snowStationClock(point.observedUtc);
+        const start = snowStationClock(point.startUtc);
         const observed = start && end ? `${start} to ${end} (UTC)` :
           end ? `Observed ${end} (UTC)` : "";
         return [
@@ -1184,31 +1191,52 @@
         }
       }
 
-      function addWhistlerResortDot(depth) {
-        // Whistler village (50.114° N, 122.956° W), projected on the F000 right panel.
-        // This is a resort locator, not a confirmed gauge position.
-        const dot = document.createElement("a");
-        dot.className = "snow-station resort-depth-dot";
-        dot.style.left = "78.6930%";
-        dot.style.top = "51.9771%";
-        dot.href = whistlerReportUrl;
-        dot.target = "_blank";
-        dot.rel = "noopener noreferrer";
-        const lines = ["Whistler Blackcomb · resort report",
-          depth ? `Reported base depth: ${depth.cm} cm` : "Click for the current resort depth",
-          depth ? `Reported ${depth.reportedAt.toISOString().slice(0, 16).replace("T", " ")} UTC · not the model initialization` : "",
-          depth ? "Whistler village pin · measurement location not confirmed" : ""].filter(Boolean);
-        if (depth) dot.style.setProperty("--resort-depth-color", snowDepthColor(depth.cm));
-        dot.setAttribute("aria-label", lines.join(". ") + ". Open SnowSure in a new tab.");
+      function addSnowStationDot({x, y, lines, source, extraClass, color}) {
+        const dot = document.createElement(source ? "a" : "span");
+        dot.className = extraClass ? `snow-station ${extraClass}` : "snow-station";
+        dot.style.left = `${x * 100}%`;
+        dot.style.top = `${y * 100}%`;
+        if (color) dot.style.setProperty("--resort-depth-color", color);
+        if (source) {
+          dot.href = source;
+          dot.target = "_blank";
+          dot.rel = "noopener noreferrer";
+        } else {
+          dot.tabIndex = 0;
+          dot.setAttribute("role", "img");
+          dot.style.cursor = "default";
+        }
+        dot.setAttribute("aria-label", [lines.join(". "), source ? "Open station source in a new tab." : ""].filter(Boolean).join(". "));
         const show = () => {
           snowTooltip.textContent = lines.join("\n");
           snowTooltip.hidden = false;
         };
-        dot.addEventListener("pointerenter", (event) => { if (event.pointerType !== "touch") show(); });
-        dot.addEventListener("pointerleave", () => { if (!dot.matches(":focus-visible")) clearSnowTooltip(); });
+        dot.addEventListener("pointerenter", (event) => {
+          if (event.pointerType !== "touch") show();
+        });
+        dot.addEventListener("pointerleave", () => {
+          if (!dot.matches(":focus-visible")) clearSnowTooltip();
+        });
         dot.addEventListener("focus", show);
         dot.addEventListener("blur", clearSnowTooltip);
         snowStations.append(dot);
+      }
+
+      function addWhistlerResortDot(depth) {
+        // Whistler village (50.114° N, 122.956° W), projected on the F000 right panel.
+        // This is a resort locator, not a confirmed gauge position.
+        addSnowStationDot({
+          x: .786930, y: .519771,
+          source: whistlerReportUrl,
+          extraClass: "resort-depth-dot",
+          color: depth ? snowDepthColor(depth.cm) : null,
+          lines: [
+            "Whistler Blackcomb · resort report",
+            depth ? `Reported depth · ${depth.cm} cm` : "Click for the current resort depth",
+            depth ? `Reported ${snowStationClock(depth.reportedAt)} (UTC)` : "",
+            "Village pin · gauge location not confirmed",
+          ].filter(Boolean),
+        });
       }
 
       function updateSnowStations() {
@@ -1239,35 +1267,7 @@
           if (key) {
             for (const point of points ?? []) {
               if (!(point.x > 0 && point.x < 1 && point.y > 0 && point.y < 1 && Number.isFinite(activeProductKey === "continental_rain_swe" ? point.mm : point.cm))) continue;
-              const source = snowStationSource(point);
-              const dot = document.createElement(source ? "a" : "span");
-              dot.className = "snow-station";
-              dot.style.left = `${point.x * 100}%`;
-              dot.style.top = `${point.y * 100}%`;
-              const lines = snowStationLines(point);
-              if (source) {
-                dot.href = source;
-                dot.target = "_blank";
-                dot.rel = "noopener noreferrer";
-              } else {
-                dot.tabIndex = 0;
-                dot.setAttribute("role", "img");
-                dot.style.cursor = "default";
-              }
-              dot.setAttribute("aria-label", [lines.join(". "), source ? "Open station source in a new tab." : ""].filter(Boolean).join(". "));
-              const show = () => {
-                snowTooltip.textContent = lines.join("\n");
-                snowTooltip.hidden = false;
-              };
-              dot.addEventListener("pointerenter", (event) => {
-                if (event.pointerType !== "touch") show();
-              });
-              dot.addEventListener("pointerleave", () => {
-                if (!dot.matches(":focus-visible")) clearSnowTooltip();
-              });
-              dot.addEventListener("focus", show);
-              dot.addEventListener("blur", clearSnowTooltip);
-              snowStations.append(dot);
+              addSnowStationDot({x: point.x, y: point.y, lines: snowStationLines(point), source: snowStationSource(point)});
             }
             if (showWhistler) addWhistlerResortDot(depth);
           }
@@ -1280,6 +1280,11 @@
             top: `${(stage.clientHeight - height * scale) / 2}px`,
             width: `${width * scale}px`, height: `${height * scale}px`
           });
+          // Match the black edge, white halo and footprint of the station
+          // circles drawn into the native 1440px SW BC frame.
+          snowStations.style.setProperty("--snow-dot-size", `${width * scale * (10.5 / 1440)}px`);
+          snowStations.style.setProperty("--snow-dot-edge", `${width * scale * (1.05 / 1440)}px`);
+          snowStations.style.setProperty("--snow-dot-halo", `${width * scale * (1.65 / 1440)}px`);
         }
       }
 
