@@ -277,7 +277,7 @@
 
       .player {
         display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
         height: 100%;
         border: 1px solid var(--line);
         background: var(--panel);
@@ -295,7 +295,7 @@
       }
 
       .player.static-view {
-        grid-template-rows: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
       }
 
       .player.static-view .controls {
@@ -454,49 +454,30 @@
         box-shadow: inset 0 0 0 2px #142b3b;
       }
       .resort-depth-dot {
-        transform: translate(0, -50%);
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        width: auto;
+        width: min(23px, 1.9%);
         height: auto;
-        padding: 2px 4px 2px 6px;
-        border-radius: 4px;
-        background: #173945;
-        color: white;
-        border: 1px solid #fff;
-        font: 700 clamp(.54rem, 1vw, .72rem)/1.1 system-ui, sans-serif;
+        aspect-ratio: 1;
         z-index: 1;
       }
       .resort-depth-dot::before {
         content: "";
         position: absolute;
-        left: -1px;
-        top: 50%;
-        width: 8px;
-        height: 8px;
-        transform: translate(-50%, -50%);
+        inset: 20%;
+        border: 1px solid #fff;
         border-radius: 50%;
-        background: #173945;
-        border: 1px solid white;
-        pointer-events: none;
+        box-shadow: 0 0 0 1px #233744;
+        background: var(--resort-depth-color, #fff);
       }
-      #resortDepthReport {
-        box-sizing: border-box;
-        width: min(25rem, calc(100% - 24px));
-        max-height: 92dvh;
-        overflow: auto;
-        background: #fff;
-        color: #162a37;
-        border: 1px solid #233744;
-        border-radius: 9px;
-        padding: .9rem;
+      .resort-depth-credits {
+        margin: 0;
+        padding: .15rem .5rem;
+        font-size: .67rem;
+        color: #334952;
+        background: #f6f9fa;
+        border-top: 1px solid var(--line);
       }
-      #resortDepthReport::backdrop { background: #10202e80; }
-      #resortDepthReport h2 { font-size: 1.03rem; margin: 0; }
-      #resortDepthReport p { font-size: .82rem; margin: .5rem 0; }
-      #resortDepthReport header { display: flex; gap: .7rem; justify-content: space-between; }
-      #resortDepthReport iframe { display: block; width: 100%; border: 0; }
+      .resort-depth-credits a { color: inherit; }
+      .resort-depth-credits[hidden] { display: none; }
       .snow-tooltip {
         position: absolute;
         z-index: 5;
@@ -833,19 +814,12 @@
               hidden
             />
           </div>
+          <p id="resortDepthCredits" class="resort-depth-credits" hidden>
+            <a href="https://www.snowsure.ai/resorts/whistler-blackcomb" target="_blank" rel="noopener noreferrer">Data by SnowSure.com</a><span id="resortDepthUpstream"></span>
+          </p>
         </section>
       </main>
     </div>
-
-    <dialog id="resortDepthReport" aria-labelledby="resortDepthHeading">
-      <header>
-        <h2 id="resortDepthHeading">Whistler Blackcomb reported base depth</h2>
-        <form method="dialog"><button type="submit" autofocus>Close</button></form>
-      </header>
-      <p>Live resort report, not the forecast initialization value. The dot marks Whistler village; the gauge location isn’t confirmed.</p>
-      <div id="resortDepthWidget"></div>
-      <p><a href="https://www.snowsure.ai/resorts/whistler-blackcomb" target="_blank" rel="noopener noreferrer">Data by SnowSure.ai · open the full report</a></p>
-    </dialog>
 
     <script>
       const fallbackRuns = [
@@ -1153,34 +1127,87 @@
         ].filter(Boolean);
       }
 
-      const resortDepthReport = document.querySelector("#resortDepthReport");
-      const resortDepthWidget = document.querySelector("#resortDepthWidget");
-      resortDepthReport.addEventListener("close", () => resortDepthWidget.replaceChildren());
+      const whistlerReportUrl = "https://www.snowsure.ai/resorts/whistler-blackcomb";
+      const resortDepthCredits = document.querySelector("#resortDepthCredits");
+      const resortDepthUpstream = document.querySelector("#resortDepthUpstream");
+      let whistlerDepthRequested = false;
+      let whistlerDepth = null;
 
-      function addWhistlerResortDot() {
-        // Whistler village (50.114° N, 122.956° W), projected using the F000
-        // right-hand Lambert panel and its aspect-adjusted axes. Not a gauge pin.
-        const dot = document.createElement("button");
-        dot.type = "button";
+      function snowDepthColor(cm) {
+        // SW BC F000 right-panel snow-depth legend (cm), including the >600 cap.
+        const bins = [10, 30, 50, 100, 150, 200, 250, 300, 350, 400, 500, 600];
+        const colors = ["#f4f8fb", "#d1e7f8", "#a0ccec", "#70b0dc", "#448dce", "#2861b1",
+          "#3e438f", "#68378d", "#8d2b7c", "#b02376", "#cc3276", "#e2638c", "#a3154f"];
+        const index = bins.findIndex((edge) => cm < edge);
+        return colors[index < 0 ? colors.length - 1 : index];
+      }
+
+      async function readWhistlerDepthOnce() {
+        if (whistlerDepthRequested) return;
+        whistlerDepthRequested = true;
+        try {
+          // One on-demand public read when this panel is viewed. No polling or archiving.
+          const response = await fetch("https://www.snowsure.ai/api/v1/resorts/whistler-blackcomb", {
+            credentials: "omit", signal: AbortSignal.timeout(6500),
+          });
+          if (!response.ok) return;
+          const payload = await response.json();
+          const snow = payload.data?.snow;
+          const reported = snow?.depthBySource?.find((item) => item.kind === "resort_relayed");
+          const cm = reported?.baseDepthCm;
+          const reportedAt = new Date(snow?.resortReport?.reportedAt ?? "");
+          const age = Date.now() - reportedAt.valueOf();
+          const credits = payload.credits?.upstream;
+          if (!Number.isFinite(cm) || cm < 0 || cm > 1500 || snow?.resortReport?.stale !== false ||
+              !Number.isFinite(age) || age < -600000 || age > 48 * 3600000 || !Array.isArray(credits)) return;
+
+          const links = document.createDocumentFragment();
+          for (const credit of credits) {
+            if (typeof credit?.text !== "string") continue;
+            let url;
+            try { url = new URL(credit.url); } catch { continue; }
+            if (url.protocol !== "https:" || url.username || url.password) continue;
+            const link = document.createElement("a");
+            link.href = url.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = credit.name || credit.text;
+            link.title = [credit.text, credit.license].filter(Boolean).join(" · ");
+            link.setAttribute("aria-label", link.title);
+            links.append(" · ", link);
+          }
+          resortDepthUpstream.replaceChildren(links);
+          whistlerDepth = {cm, reportedAt};
+          updateSnowStations();
+        } catch {
+          // Keep a link-only marker; never color it with a model or stale fallback.
+        }
+      }
+
+      function addWhistlerResortDot(depth) {
+        // Whistler village (50.114° N, 122.956° W), projected on the F000 right panel.
+        // This is a resort locator, not a confirmed gauge position.
+        const dot = document.createElement("a");
         dot.className = "snow-station resort-depth-dot";
         dot.style.left = "78.6930%";
         dot.style.top = "51.9771%";
-        dot.textContent = "Whistler";
-        dot.setAttribute("aria-label", "Whistler Blackcomb reported base depth. Open live SnowSure report.");
-        dot.setAttribute("aria-haspopup", "dialog");
-        dot.title = "Whistler Blackcomb reported base depth · click for live report";
-        dot.addEventListener("click", () => {
-          clearSnowTooltip();
-          if (resortDepthReport.open) return;
-          stopAnimation();
-          const frame = document.createElement("iframe");
-          frame.title = "Whistler Blackcomb current conditions from SnowSure";
-          frame.height = "350";
-          frame.referrerPolicy = "strict-origin-when-cross-origin";
-          frame.src = "https://www.snowsure.ai/embed/conditions/whistler-blackcomb?ref=embed&units=metric&size=compact";
-          resortDepthWidget.replaceChildren(frame);
-          resortDepthReport.showModal();
-        });
+        dot.href = whistlerReportUrl;
+        dot.target = "_blank";
+        dot.rel = "noopener noreferrer";
+        const lines = ["Whistler Blackcomb · resort report",
+          depth ? `Reported base depth: ${depth.cm} cm` : "Click for the current resort depth",
+          depth ? `Reported ${depth.reportedAt.toISOString().slice(0, 16).replace("T", " ")} UTC · not the model initialization` : "",
+          depth ? "Whistler village pin · measurement location not confirmed" : ""].filter(Boolean);
+        if (depth) dot.style.setProperty("--resort-depth-color", snowDepthColor(depth.cm));
+        dot.setAttribute("aria-label", lines.join(". ") + ". Open SnowSure in a new tab.");
+        const show = () => {
+          snowTooltip.textContent = lines.join("\n");
+          snowTooltip.hidden = false;
+        };
+        dot.addEventListener("pointerenter", (event) => { if (event.pointerType !== "touch") show(); });
+        dot.addEventListener("pointerleave", () => { if (!dot.matches(":focus-visible")) clearSnowTooltip(); });
+        dot.addEventListener("focus", show);
+        dot.addEventListener("blur", clearSnowTooltip);
         snowStations.append(dot);
       }
 
@@ -1197,9 +1224,12 @@
           activeRunIndex === runIndexWithProduct("continental_rain_snow") &&
           frames[currentIndex]?.hour === 0 &&
           Math.abs(animationImage.naturalWidth / animationImage.naturalHeight - 1.6) < .001;
+        const depth = showWhistler && whistlerDepth &&
+          Date.now() - whistlerDepth.reportedAt.valueOf() <= 48 * 3600000 ? whistlerDepth : null;
+        if (showWhistler) void readWhistlerDepthOnce();
+        resortDepthCredits.hidden = !depth;
         const key = ready && (points?.length || showWhistler)
-          ? currentBaseFrameUrl + (showWhistler ? "#whistler-resort" : "") : "";
-        if (!showWhistler && resortDepthReport.open) resortDepthReport.close();
+          ? currentBaseFrameUrl + (showWhistler ? `#whistler-resort-${depth?.cm ?? "link"}` : "") : "";
         snowStations.hidden = !key;
         snowObservationLicense.hidden = !(key && activeProductKey === "continental_rain_swe");
         if (snowFrameKey !== key) {
@@ -1239,7 +1269,7 @@
               dot.addEventListener("blur", clearSnowTooltip);
               snowStations.append(dot);
             }
-            if (showWhistler) addWhistlerResortDot();
+            if (showWhistler) addWhistlerResortDot(depth);
           }
         }
         if (key) {
@@ -2125,7 +2155,6 @@
       });
 
       window.addEventListener("keydown", (event) => {
-        if (resortDepthReport.open) return;
         if (event.key === "Escape" && !snowTooltip.hidden) {
           event.preventDefault();
           clearSnowTooltip();
